@@ -1,0 +1,260 @@
+{
+  "project_name": "NavAI – Satellite Intelligence",
+  "archetype": "THE PERFORMANCE PRO & AEROSPACE PRECISION (Dark Navy Aerospace Command)",
+  "context_type": "DASHBOARDS & SCIENTIFIC ANALYTICS",
+  "theme": "Dark navy aerospace command center with deep midnight navy background, crisp cyan and volt blue telemetry accents, high-contrast monospace technical values, and zero gimmicks.",
+  "philosophy": {
+    "core_directive": "Prioritise working scientific functionality, actual statistical calculation, and genuine machine learning over decorative AI fluff. No fake blinking 'live telemetry' badges when analyzing offline historical archives.",
+    "tone": "Mission control engineering, scientific rigor, precision navigation intelligence, academic-grade telemetry dashboard."
+  },
+  "typography": {
+    "font_family_headings": "Rajdhani, 'Barlow Condensed', 'Chivo', sans-serif",
+    "font_family_body": "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    "font_family_data_mono": "'JetBrains Mono', 'Fira Code', 'Roboto Mono', monospace",
+    "hierarchy": {
+      "h1": "text-3xl sm:text-4xl font-bold tracking-tight text-slate-100 uppercase",
+      "h2": "text-xl sm:text-2xl font-semibold tracking-normal text-slate-100",
+      "h3": "text-lg font-medium text-slate-200",
+      "h4": "text-sm font-semibold uppercase tracking-wider text-cyan-400/90",
+      "body": "text-sm text-slate-300 leading-relaxed",
+      "caption": "text-xs text-slate-400 font-mono tracking-wide",
+      "metric_value": "font-mono text-2xl sm:text-3xl font-bold tracking-tight text-white",
+      "metric_label": "text-xs uppercase tracking-widest text-slate-400 font-semibold"
+    }
+  },
+  "colors": {
+    "background_canvas": "#060A12",
+    "background_surface": "#0B132B",
+    "background_card": "#0F1A36",
+    "background_card_elevated": "#142247",
+    "background_sidebar": "#070E1F",
+    "border_subtle": "#1E2C4F",
+    "border_accent": "#00F0FF",
+    "border_hover": "#2D4373",
+    "text_primary": "#F1F5F9",
+    "text_secondary": "#94A3B8",
+    "text_muted": "#64748B",
+    "accents": {
+      "primary_cyan": "#00F0FF",
+      "secondary_blue": "#007AFF",
+      "deep_blue": "#1D4ED8",
+      "telemetry_teal": "#06B6D4",
+      "success_green": "#10B981",
+      "warning_amber": "#F59E0B",
+      "critical_red": "#EF4444",
+      "orbit_geo": "#38BDF8",
+      "orbit_meo": "#818CF8"
+    },
+    "chart_palette": {
+      "clock_error": "#00F0FF",
+      "x_error": "#38BDF8",
+      "y_error": "#818CF8",
+      "z_error": "#A78BFA",
+      "position_3d": "#F43F5E",
+      "predicted": "#F59E0B",
+      "actual": "#00F0FF",
+      "baseline": "#64748B",
+      "grid_lines": "#1E293B",
+      "tooltip_bg": "#0B132B",
+      "tooltip_border": "#1E2C4F"
+    }
+  },
+  "layout_and_navigation": {
+    "structure": "Fixed left sidebar navigation (collapsible on mobile, width 64 or 72) with top command bar and main scrollable telemetry stage.",
+    "sidebar": {
+      "brand_header": "NavAI Satellite Intelligence logo with GNSS orbital ring glyph and project classification badge 'Final Project // Offline GNSS & ML Lab'.",
+      "nav_items": [
+        { "id": "overview", "label": "Mission Overview", "path": "/", "icon": "LayoutDashboard", "data_testid": "nav-item-overview" },
+        { "id": "upload", "label": "Dataset Upload & QA", "path": "/upload", "icon": "UploadCloud", "data_testid": "nav-item-upload" },
+        { "id": "clock", "label": "Clock Error Analysis", "path": "/clock-error", "icon": "Clock", "data_testid": "nav-item-clock" },
+        { "id": "ephemeris", "label": "Ephemeris Error Analysis", "path": "/ephemeris-error", "icon": "Orbit", "data_testid": "nav-item-ephemeris" },
+        { "id": "predictions", "label": "AI Forecasting (RF)", "path": "/predictions", "icon": "Cpu", "data_testid": "nav-item-predictions" },
+        { "id": "evaluation", "label": "Model Evaluation", "path": "/evaluation", "icon": "CheckCircle2", "data_testid": "nav-item-evaluation" },
+        { "id": "reports", "label": "Reports & Export", "path": "/reports", "icon": "FileText", "data_testid": "nav-item-reports" },
+        { "id": "about", "label": "About NavAI & Future Scope", "path": "/about", "icon": "Compass", "data_testid": "nav-item-about" }
+      ],
+      "active_state_style": "bg-cyan-500/10 text-cyan-300 border-l-2 border-cyan-400 font-medium",
+      "inactive_state_style": "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
+    },
+    "header_bar": {
+      "style": "bg-[#070E1F]/90 backdrop-blur-md border-b border-[#1E2C4F] px-6 py-3.5 flex items-center justify-between sticky top-0 z-40",
+      "elements": [
+        "Breadcrumbs with Satellite Orbit Indicator (GEO / MEO Active Archive)",
+        "System Status Badge: 'ARCHIVE MODE // OFFLINE GNSS REPOSITORY'",
+        "Quick Dataset Selector dropdown",
+        "Clerk User Profile or Demo Auth Status indicator"
+      ]
+    }
+  },
+  "component_styling_rules": {
+    "containers": "bg-[#0F1A36] border border-[#1E2C4F] rounded-lg p-5 shadow-sm transition-all duration-200",
+    "kpi_card": "bg-[#0B132B]/90 border border-[#1E2C4F] hover:border-cyan-500/40 rounded-lg p-5 flex flex-col justify-between",
+    "buttons": {
+      "primary": "bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-4 py-2 rounded-md shadow-sm transition-colors text-sm flex items-center gap-2",
+      "secondary": "bg-[#142247] hover:bg-[#1C3063] text-cyan-300 border border-cyan-500/30 font-medium px-4 py-2 rounded-md transition-colors text-sm flex items-center gap-2",
+      "outline": "border border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white px-3 py-1.5 rounded-md text-xs transition-colors",
+      "danger": "bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs px-3 py-1.5 rounded"
+    },
+    "tables": "w-full text-left border-collapse text-xs font-mono text-slate-300 [&_th]:bg-[#091024] [&_th]:p-3 [&_th]:text-slate-400 [&_th]:border-b [&_th]:border-[#1E2C4F] [&_td]:p-3 [&_td]:border-b [&_td]:border-[#142247] [&_tr:hover]:bg-[#142247]/50",
+    "chart_containers": "h-72 sm:h-80 w-full pt-4",
+    "tabs": "bg-[#091024] p-1 rounded-lg border border-[#1E2C4F] flex space-x-1"
+  },
+  "recharts_configuration": {
+    "responsive_wrapper": "ResponsiveContainer width='100%' height={320}",
+    "cartesian_grid": "{ stroke: '#1E293B', strokeDasharray: '3 3' }",
+    "x_axis": "{ stroke: '#64748B', tick: { fill: '#94A3B8', fontSize: 11, fontFamily: 'monospace' }, tickLine: { stroke: '#334155' } }",
+    "y_axis": "{ stroke: '#64748B', tick: { fill: '#94A3B8', fontSize: 11, fontFamily: 'monospace' }, tickLine: { stroke: '#334155' }, domain: ['auto', 'auto'] }",
+    "tooltip": {
+      "contentStyle": {
+        "backgroundColor": "#0B132B",
+        "borderColor": "#1E2C4F",
+        "borderRadius": "6px",
+        "color": "#F1F5F9",
+        "fontFamily": "monospace",
+        "fontSize": "12px",
+        "boxShadow": "0 10px 25px -5px rgba(0,0,0,0.5)"
+      }
+    },
+    "legend": "{ wrapperStyle: { fontSize: '12px', paddingTop: '10px', color: '#94A3B8' } }"
+  },
+  "pages_specification": [
+    {
+      "page_num": 1,
+      "name": "Mission Overview",
+      "path": "/",
+      "test_id": "page-mission-overview",
+      "components": [
+        "Telemetry Summary Banner (GEO vs MEO loaded status, total records, time range)",
+        "8 Metric KPI Grid: Total Observations, Current Clock Error Mean/Std, Ephemeris 3D Mean Error, Active Sat Constellations, Model Status (Trained/Idle), Latest MAE, Latest R² Score",
+        "Dual Quick-Look Charts: Clock Error (m) trend and Ephemeris 3D Euclidean error curve",
+        "Recent Predictions & Dataset Table with direct links to deep-dive pages",
+        "Sample dataset loader CTA if no user file is uploaded yet"
+      ]
+    },
+    {
+      "page_num": 2,
+      "name": "Dataset Upload & QA Validation",
+      "path": "/upload",
+      "test_id": "page-dataset-upload",
+      "components": [
+        "Drag & Drop CSV Zone with file inspection indicator",
+        "Orbit Type Selector (GEO: Geostationary Earth Orbit vs MEO: Medium Earth Orbit)",
+        "Strict Column Verifier validating required schema: date, x_error (m), y_error (m), z_error (m), satclockerror (m)",
+        "Data Hygiene Audit: Missing values count, Duplicates detected, NaN/Null checks, Time continuity check",
+        "Data Preview Table (First 10 rows with scrollable data and type summary)",
+        "Built-in Pre-loaded Historical GNSS Datasets (GEO and MEO sample sets ready to inject for instant testing)"
+      ]
+    },
+    {
+      "page_num": 3,
+      "name": "Clock Error Analysis",
+      "path": "/clock-error",
+      "test_id": "page-clock-error",
+      "components": [
+        "Interactive Time-Series Line Chart with zoom/pan and statistical range bounds",
+        "Descriptive Statistics Deck: Min, Max, Mean, Standard Deviation, Skewness, Variance (in meters & nanoseconds equivalent: 1m ≈ 3.336 ns)",
+        "Drift & Trend Rate Indicator (meters/hour or day)",
+        "Filtered Data Export (CSV button with data-testid='export-clock-csv')"
+      ]
+    },
+    {
+      "page_num": 4,
+      "name": "Ephemeris Error Analysis",
+      "path": "/ephemeris-error",
+      "test_id": "page-ephemeris-error",
+      "components": [
+        "Multi-axis Orbit Error Display: X-error, Y-error, Z-error in radial/along-track/cross-track frame",
+        "3D Total Position Error calculation: sqrt(x² + y² + z²)",
+        "Cross-component correlation matrix table",
+        "Individual component breakdown tabs (All, X, Y, Z, 3D Total)",
+        "Ephemeris Summary Table with min/max/mean/IQR metrics"
+      ]
+    },
+    {
+      "page_num": 5,
+      "name": "AI Predictions (Random Forest)",
+      "path": "/predictions",
+      "test_id": "page-ai-predictions",
+      "components": [
+        "Training Configuration Form: Target parameter select (satclockerror, x_error, y_error, z_error, or 3d_error), Number of Trees (n_estimators), Window Size / Lag features, Train/Test split ratio",
+        "Execution Trigger with Training Progress indicator",
+        "Prediction Forecast Graph: Observed vs Random Forest Forecast with clearly marked 'MODEL GENERATED FORECAST' watermark badge",
+        "Confidence Interval bounds / Error residual plot",
+        "Export Forecasted Time Series"
+      ]
+    },
+    {
+      "page_num": 6,
+      "name": "Model Evaluation & Baseline Benchmark",
+      "path": "/evaluation",
+      "test_id": "page-model-evaluation",
+      "components": [
+        "Evaluation Matrix: Mean Absolute Error (MAE), Root Mean Squared Error (RMSE), R² Score, Mean Absolute Percentage Error (MAPE)",
+        "Benchmark Comparison: Random Forest vs Persistence Baseline (Lag-1) vs Polynomial Trend",
+        "Actual vs Predicted Scatter Plot / Residual Distribution Histogram",
+        "Scientific Conclusion Panel explaining forecast horizon degradation"
+      ]
+    },
+    {
+      "page_num": 7,
+      "name": "Mission Reports & Data Export",
+      "path": "/reports",
+      "test_id": "page-reports",
+      "components": [
+        "Report Configuration: Choose dataset (GEO/MEO), include EDA charts, include Model Metrics, include Forecast results",
+        "One-click Download CSV (Processed telemetry + forecast residuals)",
+        "Download Comprehensive Print/PDF Report (Formatted with aerospace telemetry layout and date-stamped verification)",
+        "Executive Summary preview formatted for academic submission"
+      ]
+    },
+    {
+      "page_num": 8,
+      "name": "About NavAI & Future Scope",
+      "path": "/about",
+      "test_id": "page-about",
+      "components": [
+        "Mission Architecture & Academic Context: Project overview, offline GNSS processing principles",
+        "Future Scope Expansion Cards: NTRIP Stream Ingestion (real-time IP caster), RTCM 3.x message parsing, IGS-SSR State Space Representation corrections, Deep Learning Models (LSTM, Bi-LSTM, PatchTST Transformer forecasting)",
+        "Mathematical formulation reference sheet (Ephemeris 3D error, clock light-travel equivalence)",
+        "Project Team & Academic Credits"
+      ]
+    }
+  ],
+  "testing_and_data_attributes": {
+    "rule": "Every interactive element, table row, KPI card, and form field MUST include a kebab-case data-testid.",
+    "mandatory_ids": [
+      "nav-item-overview", "nav-item-upload", "nav-item-clock", "nav-item-ephemeris",
+      "nav-item-predictions", "nav-item-evaluation", "nav-item-reports", "nav-item-about",
+      "upload-dropzone", "upload-file-input", "select-orbit-type", "btn-validate-dataset",
+      "btn-load-sample-geo", "btn-load-sample-meo", "btn-train-rf-model", "select-target-param",
+      "input-n-estimators", "input-train-split", "kpi-total-observations", "kpi-clock-mean",
+      "kpi-ephemeris-mean", "kpi-model-r2", "btn-export-clock-csv", "btn-download-report-csv",
+      "btn-download-report-pdf", "chart-clock-error", "chart-ephemeris-3d", "chart-rf-prediction"
+    ]
+  },
+  "image_urls": [
+    {
+      "category": "hero_mission_background",
+      "image_url": "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2MzR8MHwxfHNlYXJjaHwxfHxzYXRlbGxpdGUlMjBzcGFjZSUyMG9yYml0JTIwZWFydGh8ZW58MHx8fHwxNzk2MjAzNDE2fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Satellite in Earth orbit telemetry background with subtle dark navy overlay (bg-black/40)",
+      "usage": "Mission Overview hero banner or About NavAI page header"
+    },
+    {
+      "category": "space_station_orbit",
+      "image_url": "https://images.unsplash.com/photo-1654280983312-110b5b422397?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2MzR8MHwxfHNlYXJjaHwzfHxzYXRlbGxpdGUlMjBzcGFjZSUyMG9yYml0JTIwZWFydGh8ZW58MHx8fHwxNzk2MjAzNDE2fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Orbital space station and satellite array illustration",
+      "usage": "About & Future Scope card or architecture illustration"
+    }
+  ],
+  "universal_guidelines_for_main_agent": [
+    "No generic template aesthetic: apply deep aerospace navy palette (#060A12, #0B132B, #0F1A36) with sharp cyan/blue telemetry accents (#00F0FF, #007AFF).",
+    "Never use pure black or unstyled white cards. Use 1px subtle dark slate borders (#1E2C4F).",
+    "Do NOT apply universal transition (transition: all). Use specific properties (transition-colors, transition-transform).",
+    "Never center align the App container. Left-align dashboard layouts with clear visual hierarchy.",
+    "Do NOT use complete transparent backgrounds for dropdowns, popovers, or floating headers. Use backdrop-blur with opaque tint (e.g., bg-[#070E1F]/95).",
+    "Include pre-loaded historical GNSS datasets (GEO and MEO) out-of-the-box so the app is instantly rich with data even before the user uploads their own CSV.",
+    "Implement real mathematical calculations in JavaScript: mean, standard deviation, min, max, 3D Euclidean error sqrt(x²+y²+z²), persistence baseline, and a working Random Forest / regression forecasting logic (or client-side decision forest algorithm) that produces genuine actual-vs-predicted curves, MAE, RMSE, and R².",
+    "All interactive elements must strictly contain data-testid attributes according to testing guidelines.",
+    "Always provide immediate error feedback with Sonner toast when CSV columns mismatch the expected schema."
+  ]
+}
