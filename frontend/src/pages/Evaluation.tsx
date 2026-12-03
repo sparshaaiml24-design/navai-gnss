@@ -151,7 +151,7 @@ export default function Evaluation() {
         <div className="space-y-6">
           <Panel title="All models for this dataset" testId="evaluation-models-table">
             <div className="overflow-x-auto nv-scroll"><table className="nv-table">
-              <thead><tr><th></th><th>Parameter</th><th>Model</th><th>Trained</th><th>Lags</th><th>RF MAE</th><th>RF RMSE</th><th>RF R²</th><th>Base MAE</th><th>Base RMSE</th><th>Base R²</th><th>Result</th></tr></thead>
+              <thead><tr><th></th><th>Parameter</th><th>Model</th><th>Trained</th><th>Lags</th><th>Model MAE</th><th>Model RMSE</th><th>Model R²</th><th>Base MAE</th><th>Base RMSE</th><th>Base R²</th><th>Result</th></tr></thead>
               <tbody>{models.map((m) => (
                 <tr key={m.id} onClick={() => setModelId(m.id)} className="cursor-pointer" data-testid={`evaluation-model-row-${m.id}`}>
                   <td><input type="radio" readOnly checked={m.id === modelId} className="accent-cyan-400" /></td>

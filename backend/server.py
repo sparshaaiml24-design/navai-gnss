@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from bson import Binary
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
@@ -519,12 +519,12 @@ async def gnss_status(user: dict = Depends(require_user)):
 
 
 @api.get("/gnss/ssr")
-async def gnss_ssr(limit: int = 50, user: dict = Depends(require_user)):
+async def gnss_ssr(limit: int = Query(50, ge=1, le=500), user: dict = Depends(require_user)):
     return await db.gnss_ssr.find({"user_id": user["user_id"]}, NO_ID).sort("received_at", -1).to_list(min(limit, 500))
 
 
 @api.get("/gnss/ssr/series")
-async def gnss_ssr_series(limit: int = 3000, user: dict = Depends(require_user)):
+async def gnss_ssr_series(limit: int = Query(3000, ge=1, le=10000), user: dict = Depends(require_user)):
     """Per-satellite time series of decoded SSR corrections (mm → m by the RTCM field definitions)."""
     docs = await db.gnss_ssr.find({"user_id": user["user_id"]}, NO_ID).sort("received_at", 1).to_list(min(limit, 10000))
     series = {}
@@ -564,7 +564,7 @@ async def demo_status(user: dict = Depends(require_user)):
             "predictions": await db.predictions.count_documents({"user_id": uid}),
             "sources_with_mountpoint": await db.gnss_sources.count_documents({"user_id": uid, "mountpoint": {"$ne": ""}}),
             "gnss_status": session.status if session else "not_running", "gnss_frames_valid": session.parser.valid if session else 0,
-            "gnss_sessions": await db.gnss_sessions.count_documents({"user_id": uid}), "ssr_records": await db.gnss_ssr.count_documents({"user_id": uid})}
+            "gnss_sessions": await db.gnss_sessions.count_documents({"user_id": uid, "frames_valid": {"$gt": 0}}), "ssr_records": await db.gnss_ssr.count_documents({"user_id": uid})}
 
 
 @api.get("/gnss/sessions")

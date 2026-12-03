@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 3 tests: fair model comparison, live-vs-history SSR panel, Faculty Demo Mode, and an NTRIP regression check. Backend: tests/test_api.py passed 62/62 (shared test block '2025-09-07T18:04:00+00:00|20', demo status, SSR series mm→m). The pytest suite passed 18/18. UI (signed in with a Clerk ticket as navai.tester): 'Train all models' ran RF (lags 6), LSTM (lags 12) and PatchTST (lags 16) in about 24 s. The button showed real step text 'Training k/3: …', and the history select then listed 3 models. On Evaluation, comparison-fair is shown and comparison-warning is not. All 3 rows have Test N = 20 and Baseline RMSE = 13.0104. The chart has 6 bars (model vs persistence). On /gnss, live-vs-history works: records pill shows 0, live-ssr-empty is shown, historical-error-chart has 2 lines, and the table shows historical means 5.6031 / 1.9528 with '—' for live. Demo page: 9 steps. Before the upload, the upload/train/evaluate steps were not ticked; after the upload and train-all, all 7 checkable steps were ticked. Toggling the notes hides all 9 demo-say-* elements, and the demo-go links go to the right routes. Regression: the RTK2go AGROORSOLIC connection decoded 101 valid frames with 0 CRC failures, SSR showed 'none', and disconnect worked. I found one minor logic bug, in the demo 'live' tick.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/demo/status", "issue": "The 'live' demo step ticks on gnss_frames_valid>0 || gnss_sessions>0. gnss_sessions counts every stored session, including errored ones with frames_valid=0 (DB has 4 such BKG 401 sessions). A user whose only session failed would still get the tick 'a live session received valid frames'. Fix: count_documents({user_id, frames_valid: {$gt: 0}})."},
+      {"endpoint": "/api/gnss/ssr/series, /api/gnss/ssr", "issue": "limit is not validated. A negative or zero limit passes min(limit, N) into to_list(), which raises an error and returns 500. Use Query(ge=1)."},
+      {"endpoint": "/api/demo/status", "issue": "sources_with_mountpoint uses {$ne: ''}, so it also counts a document whose mountpoint is null or missing. Minor."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Model Evaluation > All models for this dataset table", "issues": ["Column headers still say 'RF MAE / RF RMSE / RF R²' even for LSTM and PatchTST rows. Rename them to 'Model MAE / RMSE / R²'."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_api.py", "/app/backend/tests/iter3_helper.py", "/app/test_reports/pytest/pytest_results_iter3.xml"],
+  "action_items": [
+    "demo_status: base the live tick on sessions with frames_valid > 0, not on any session count",
+    "Validate the limit query parameter on /gnss/ssr/series and /gnss/ssr (ge=1)",
+    "Evaluation all-models table: rename the 'RF *' column headers to 'Model *'"
+  ],
+  "critical_code_review_comments": [
+    "ml.py: the split is now on observations (n_test = round(0.15 * n_obs)), so the last n_test targets are the same for every lag count. The persistence baseline (lag_1) is also identical. Verified in the UI: 3 models share one test block.",
+    "deep.fit: the scaler is fitted on values[:lags + n_train], which is train-only. Correct.",
+    "LiveVsHistory.tsx: the historical chart joins clock rows with rows.find() inside map, which is O(n²). This is fine for small CSVs but slow for large ones; build a date→clock map instead.",
+    "Demo.tsx polls /demo/status every 8 s and the SSR series is polled every 10 s, which is fine. Demo 'ntrip' tick uses sources_with_mountpoint, so a pre-existing source already satisfies it."
+  ],
+  "updated_files": ["/app/backend/tests/iter3_helper.py (new test helper: state / upload / ticket / mksrc / cleanup by id)"],
+  "success_rate": {"backend": "100% (62/62 + 18/18 pytest)", "frontend": "100% of requested flows (1 minor logic bug in a demo tick, 1 label issue)"},
+  "test_credentials": "From /app/memory/test_credentials.md. Clerk sign-in tickets are single-use: python3 tests/iter3_helper.py ticket > /tmp/t.txt, then the browser script reads /tmp/t.txt. User navai.tester+clerk_test@example.com.",
+  "seed_data_creation": "Created and then deleted, by id: datasets 12cf65dd… (TEST_iter3 GEO) and 71e429f0… (TEST_iter3 MEO), together with their 3 models; NTRIP source b51ea69c… (TEST_iter3_RTK2go). The live session was disconnected. A gnss_sessions history record from that connection remains, because there is no delete API. Main-agent data was not changed: dataset 23e05235… and source 'RTK2go (public test caster)'.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "After setActive you must page.goto('/') yourself. The sign-in page does not redirect. Header select: header-dataset-select (value = dataset id). Train-all takes about 24 s for GEO clock. Evaluation testids: model-comparison, compare-row-<type>, comparison-fair, comparison-warning. GNSS: live-vs-history, live-ssr-records, live-ssr-empty, historical-error-chart, live-vs-history-table. Demo: demo-step-<id>, demo-step-<id>-done, demo-progress, demo-toggle-notes, demo-say-*, demo-go-<id>.",
+  "rca of the issue": "Demo live tick: server.py demo_status returns gnss_sessions = count of all gnss_sessions docs, and Demo.tsx treats gnss_sessions > 0 as done. _store_session stores every session, including errored ones (final_status 'error', frames_valid 0), so the tick is not tied to valid frames."
+}
