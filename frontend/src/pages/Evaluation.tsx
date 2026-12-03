@@ -88,28 +88,27 @@ function ModelComparison({ models, parameter, onPick }: any) {
   const latest: any = {};
   same.forEach((m: any) => { const k = m.model_type || "random_forest"; if (!latest[k]) latest[k] = m; });
   const rows = Object.values(latest) as any[];
-  const data = [...rows.map((m) => ({ name: (m.model_name || "Random Forest").split(" (")[0], rmse: m.metrics.model.rmse, mae: m.metrics.model.mae })),
-    { name: "Persistence", rmse: rows[0].metrics.baseline.rmse, mae: rows[0].metrics.baseline.mae }];
+  const data = rows.map((m) => ({ name: `${(m.model_name || "Random Forest").split(" (")[0]} (lags ${m.lags})`, rmse: m.metrics.model.rmse, baseline_rmse: m.metrics.baseline.rmse }));
   const testRanges = new Set(rows.map((m) => `${m.split.test.start}|${m.split.test.observations}`));
   return (
     <Panel title={`Model-wise comparison · ${LABELS[parameter]}`} subtitle="Latest model of each type for this target" testId="model-comparison">
       <div className="grid gap-6 xl:grid-cols-2">
-        <table className="nv-table"><thead><tr><th>Model</th><th>Lags</th><th>Test N</th><th>MAE</th><th>RMSE</th><th>R²</th><th>vs baseline</th></tr></thead>
+        <table className="nv-table"><thead><tr><th>Model</th><th>Lags</th><th>Test N</th><th>MAE</th><th>RMSE</th><th>R²</th><th>Baseline RMSE</th><th>vs baseline</th></tr></thead>
           <tbody>{rows.map((m) => (
             <tr key={m.id} className="cursor-pointer" onClick={() => onPick(m.id)} data-testid={`compare-row-${m.model_type || "random_forest"}`}>
               <td className="text-slate-100">{(m.model_name || "Random Forest").split(" (")[0]}</td><td>{m.lags}</td><td>{m.split.test.observations}</td>
-              <td>{num(m.metrics.model.mae)}</td><td>{num(m.metrics.model.rmse)}</td><td>{num(m.metrics.model.r2, 3)}</td>
+              <td>{num(m.metrics.model.mae)}</td><td>{num(m.metrics.model.rmse)}</td><td>{num(m.metrics.model.r2, 3)}</td><td>{num(m.metrics.baseline.rmse)}</td>
               <td>{m.rf_better_than_baseline ? <Pill tone="green">better</Pill> : <Pill tone="amber">worse</Pill>}</td>
             </tr>))}</tbody></table>
         <div style={{ height: 220 }}>
           <ResponsiveContainer>
             <BarChart data={data}><CartesianGrid stroke="#1E293B" strokeDasharray="3 3" /><XAxis dataKey="name" {...axis} /><YAxis {...axis} width={60} tickFormatter={(v) => Number(v).toPrecision(2)} />
               <Tooltip {...tooltipStyle} formatter={(v: any) => Number(v).toPrecision(5)} cursor={{ fill: "rgba(30,44,79,0.4)" }} /><Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="mae" name="MAE" fill="#007AFF" radius={[3, 3, 0, 0]} /><Bar dataKey="rmse" name="RMSE" fill="#00F0FF" radius={[3, 3, 0, 0]} /></BarChart>
+              <Bar dataKey="rmse" name="Model RMSE" fill="#00F0FF" radius={[3, 3, 0, 0]} /><Bar dataKey="baseline_rmse" name="Persistence RMSE (same test block)" fill="#94A3B8" radius={[3, 3, 0, 0]} /></BarChart>
           </ResponsiveContainer>
         </div>
       </div>
-      {testRanges.size > 1 && <p className="mt-3 text-xs text-amber-300" data-testid="comparison-warning">Models used different lag counts, so their test blocks differ slightly. Train with the same lag count for a strictly like-for-like comparison.</p>}
+      {testRanges.size > 1 && <p className="mt-3 text-xs text-amber-300" data-testid="comparison-warning">Models used different lag counts, so their test blocks differ and each is compared with its own persistence baseline. Train with the same lag count for a strictly like-for-like comparison.</p>}
     </Panel>
   );
 }

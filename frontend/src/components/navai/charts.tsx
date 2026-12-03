@@ -12,7 +12,9 @@ export const tooltipStyle = {
 type LineDef = { key: string; name: string; color: string; dashed?: boolean; width?: number; dots?: boolean };
 
 export function downloadSvg(container: HTMLElement | null, name: string) {
-  const svg = container?.querySelector("svg.recharts-surface") as SVGSVGElement | null;
+  // Skip legend icons (also svg.recharts-surface); export the main chart surface.
+  const svg = (Array.from(container?.querySelectorAll("svg.recharts-surface") || []) as SVGSVGElement[])
+    .find((s) => !s.closest(".recharts-legend-wrapper")) || null;
   if (!svg) return;
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");

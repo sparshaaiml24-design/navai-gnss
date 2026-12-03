@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 2 full-stack test of NavAI. Backend: test_api.py 59/59, test_rtcm.py 5/5, test_gnss_live.py 13/13 (live RTK2go + BKG). Frontend (Playwright, Clerk ticket sign-in, desktop 1920x1080): upload GEO/MEO with orbit auto-select per filename, ML Centre RF/LSTM/PatchTST train + forecast, PatchTST lags<8 error, Evaluation model-wise comparison + loss curve vs feature importance, GEO vs MEO compare, Reports consolidated PDF + SVG chart download, NTRIP presets/sourcetable/search/filters/Use/save (password never shown), GNSS live monitor connect -> Connecting -> Decoding data with bytes/frames growing, 0 CRC failures, SSR 'none', disconnect -> Disconnected, BKG SSRA00BKG0 without credentials -> Error 401, Not configured state (isolation user), Overview Start Here intro tour (5 steps), Learning Guide (12 chapters, toggle, explain-term, search, no-results, tour). Found and fixed 1 bug (SVG download exported a legend icon instead of the chart). The other issues are minor UI/labelling problems.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/gnss/status", "issue": "snapshot() always returns live=true, even for a session that has ended (status error after 401, or after /gnss/disconnect on an errored session). The ended session stays in ntrip_manager.sessions, so status stays 'error' with live=true after the user disconnects. live should reflect whether the task is running (e.g. not task.done()), and disconnect could set status 'disconnected' or drop the session."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "charts.tsx downloadSvg", "issue": "FIXED by testing agent. container.querySelector('svg.recharts-surface') picked the first legend icon (14x14, 'Linear trend legend icon'), so every SVG download was a ~600-byte icon. It now skips svg elements inside .recharts-legend-wrapper. Verified: a 34 KB SVG of the 1358x320 chart.", "selector": "[data-testid$='-svg-download']", "priority": "HIGH (fixed)"},
+      {"component": "Evaluation models table", "issue": "Column headers are still 'RF MAE / RF RMSE / RF R²' but the rows now include LSTM and PatchTST. Rename to 'Model MAE/RMSE/R²'.", "selector": "[data-testid^='evaluation-model-row-']", "priority": "LOW"},
+      {"component": "Evaluation model-comparison chart", "issue": "The single 'Persistence' bar uses rows[0].metrics.baseline (Evaluation.tsx line ~92). Models with different lags have different test blocks: RF lags 6 has baseline RMSE 7.94 (N=19), deep models with lags 12/16 have 4.83 (N=18). One baseline bar is misleading. The footnote says the blocks 'differ slightly', but the baseline changed by 64%. Show a baseline per model, or evaluate all models on a common test block.", "selector": "[data-testid='model-comparison']", "priority": "MEDIUM"},
+      {"component": "Predictions prediction-chart-panel subtitle", "issue": "Subtitle says 'test-block RF predictions' even when an LSTM or PatchTST model is shown.", "selector": "[data-testid='prediction-chart-panel']", "priority": "LOW"},
+      {"component": "NTRIP saved sources table", "issue": "At 1920px the Credentials column is truncated ('… · password') and the row action buttons (Connect/Edit/Delete) are pushed out of view, so the user has to scroll horizontally.", "selector": "[data-testid^='source-row-']", "priority": "MEDIUM"},
+      {"component": "NTRIP presets", "issue": "Clicking a preset (e.g. BKG) while editing a source changes the host/protocol but keeps the old mountpoint (AGROORSOLIC) and user name. The form also stays in 'Edit source' mode after save, so applying a preset can overwrite the saved source. Consider clearing the mountpoint on preset, or resetting to 'new source' after save.", "selector": "[data-testid='preset-products']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Ephemeris Error Analysis", "issues": ["The X, Y and Z lines in 'Axis errors vs time' are similar blue/purple shades and hard to tell apart. Use distinct colours."]},
+      {"screen": "Learning Guide diagrams", "issues": ["The flow diagrams wrap and leave dangling trailing arrows (e.g. 'NTRIP caster →', 'RF / LSTM / PatchTST →' at the line end)."]},
+      {"screen": "GEO vs MEO chart", "issues": ["The 'GEO RMS' (orange) and 'GEO std' (brown) bars look alike."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_api.py", "/app/backend/tests/test_rtcm.py", "/app/backend/tests/test_gnss_live.py"],
+  "action_items": [
+    "Evaluation: rename the 'RF MAE/RF RMSE/RF R²' headers; show a persistence baseline per model in the model-wise comparison chart, or evaluate all models on a common test block",
+    "NTRIP saved-sources table: fix the overflow so Credentials and the Connect/Edit/Delete buttons are visible without horizontal scroll",
+    "gnss snapshot: set 'live' from whether the task is running; give a clear status after disconnecting an errored session",
+    "Prediction chart subtitle: say 'model' instead of 'RF'",
+    "Optional: clear the mountpoint when a preset is applied; use distinct X/Y/Z colours on the Ephemeris chart"
+  ],
+  "critical_code_review_comments": [
+    "charts.tsx downloadSvg used a selector that also matches legend icons (fixed)",
+    "Evaluation.tsx line ~92: the comparison baseline comes from rows[0] only",
+    "ntrip.py snapshot(): live is hardcoded to True",
+    "server.py line 427: the tuple assignment `update['password_enc'], update['username'] = None, None if ... else ...` works, but it is hard to read. Split it into two statements."
+  ],
+  "updated_files": ["/app/frontend/src/components/navai/charts.tsx"],
+  "success_rate": {"backend": "100% (77/77)", "frontend": "~95% (all requested flows work; 1 bug fixed, minor labelling/layout issues remain)"},
+  "test_credentials": "From /app/memory/test_credentials.md. Clerk sign-in tickets via CLERK_SECRET_KEY (single-use; generate one per browser session). Users: navai.tester+clerk_test@example.com (user_3MucOfpEz0yOv0jyawamkk3VSvK), navai.other+clerk_test@example.com (user_3MucQ9JnEIupkSsaVGXZGhinYj7).",
+  "seed_data_creation": "Created and then deleted, by id: datasets 476b0bf5… (GEO) and 98843af4… (MEO), together with their RF/LSTM/PatchTST models; NTRIP sources TEST_RTK2go_AGRO and TEST_BKG_SSRA. Live session disconnected. Main-agent data left untouched: dataset 23e05235… (GEO) and source 'RTK2go (public test caster)'.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All backend suites pass. Read UI text after AnimatePresence transitions (wait ~600 ms, or use .last on intro-step-title). Model names: 'RandomForestRegressor (scikit-learn)', 'LSTM (PyTorch)', 'PatchTST-style Transformer (PyTorch)'. Header dataset select: header-dataset-select. Parameter quality table appears only after upload; inspect-result appears after file pick. NTRIP preset testids: preset-rtk2go, preset-products. RTK2go had 746 mountpoints; BKG had 90 (78 SSR, 72 orbit/clock, 12 ephemeris).",
+  "rca of the issue": "SVG download: Recharts 3 renders legend icons as <svg class='recharts-surface'>, and they come before the main surface in the container that querySelector searches. Fix: choose the first recharts-surface that is not inside .recharts-legend-wrapper."
+}

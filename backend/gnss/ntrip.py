@@ -223,7 +223,7 @@ class NtripSession:
         for m in self.messages.values():
             cats[m["category"]] += m["count"]
         return {
-            "status": self.status, "detail": self.detail, "live": True,
+            "status": self.status, "detail": self.detail, "live": not self.task.done(),
             "source": {k: self.source.get(k) for k in ("id", "name", "host", "port", "mountpoint", "version", "auto_reconnect")},
             "started_at": self.started_at, "connected_at": self.connected_at, "last_data_at": self.last_data_at,
             "bytes_received": self.bytes_received, "bytes_per_second": round(recent_bytes / 10, 1),

@@ -39,8 +39,8 @@ export default function GnssMonitor() {
   const connect = async () => { setBusy(true); try { setSnap(await api.post("/gnss/connect", { source_id: sourceId })); } catch (e: any) { toast.error(e.message); setError(e.message); } finally { setBusy(false); } };
   const disconnect = async () => { setBusy(true); try { setSnap(await api.post("/gnss/disconnect", {})); toast.success("Disconnected"); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); } };
 
-  const live = snap?.live;
-  const active = live && ACTIVE.includes(snap.status);
+  const live = snap?.bytes_received !== undefined;
+  const active = snap?.live && ACTIVE.includes(snap.status);
   const m = snap || {};
   return (
     <div data-testid="page-gnss-monitor">

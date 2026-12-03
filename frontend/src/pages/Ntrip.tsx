@@ -150,19 +150,20 @@ export default function Ntrip() {
         actions={<div className="flex items-center gap-3"><GnssStatusPill status={status?.status || "not_configured"} /><Link to="/gnss" className={btn.secondary} data-testid="goto-monitor">Open live monitor</Link></div>} />
       <ErrorNote message={error} testId="ntrip-error" />
       <div className="mt-4 grid gap-6 xl:grid-cols-5">
-        <Panel title={editing ? `Edit source · ${editing.name}` : "New NTRIP source"} className="xl:col-span-2">
+        <Panel title={editing ? `Edit source · ${editing.name}` : "New NTRIP source"} className="xl:col-span-2 min-w-0">
           <SourceForm form={form} setForm={setForm} presets={presets.presets} envConfigured={presets.env_credentials_configured} onSave={save} saving={saving} editing={editing}
             onCancel={() => { setEditing(null); setForm(EMPTY); }} />
           {presets.presets.map((p: any) => <p key={p.host} className="mt-3 text-xs leading-relaxed text-slate-500"><b className="text-slate-400">{p.name}:</b> {p.note}</p>)}
         </Panel>
-        <Panel title="Saved sources" className="xl:col-span-3" testId="saved-sources">
+        <Panel title="Saved sources" className="xl:col-span-3 min-w-0" testId="saved-sources">
           {sources.length ? (
             <div className="overflow-x-auto nv-scroll"><table className="nv-table">
-              <thead><tr><th>Name</th><th>Caster</th><th>Mountpoint</th><th>NTRIP</th><th>Credentials</th><th></th></tr></thead>
+              <thead><tr><th>Source</th><th>Mountpoint</th><th>Credentials</th><th></th></tr></thead>
               <tbody>{sources.map((s) => (
                 <tr key={s.id} data-testid={`source-row-${s.id}`}>
-                  <td className="text-slate-100">{s.name}</td><td>{s.host}:{s.port}</td><td>{s.mountpoint || <span className="text-amber-300">not selected</span>}</td><td>{s.version}.0</td>
-                  <td>{s.credential_source === "stored" ? `${s.username || "—"} · ${s.has_password ? "password stored" : "no password"}` : s.credential_source === "env" ? "deployment secrets" : "none"}</td>
+                  <td className="whitespace-normal text-slate-100">{s.name}<div className="text-[11px] text-slate-500">{s.host}:{s.port} · NTRIP {s.version}.0</div></td>
+                  <td>{s.mountpoint || <span className="text-amber-300">not selected</span>}</td>
+                  <td className="whitespace-normal">{s.credential_source === "stored" ? <>{s.username || "—"}<div className="text-[11px] text-slate-500">{s.has_password ? "password stored" : "no password"}</div></> : s.credential_source === "env" ? "deployment secrets" : "none"}</td>
                   <td className="flex gap-1.5">
                     <button className={btn.ghost} onClick={() => connect(s)} disabled={!s.mountpoint} data-testid={`source-connect-${s.id}`}><Plug className="h-3 w-3" /> Connect</button>
                     <button className={btn.ghost} onClick={() => edit(s)} data-testid={`source-edit-${s.id}`}><Pencil className="h-3 w-3" /></button>

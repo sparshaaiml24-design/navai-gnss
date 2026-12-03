@@ -502,7 +502,9 @@ async def gnss_disconnect(user: dict = Depends(require_user)):
     session = await ntrip_manager.stop(user["user_id"])
     if not session:
         raise HTTPException(409, "No active NTRIP session.")
-    return session.snapshot()
+    snap = session.snapshot()
+    ntrip_manager.sessions.pop(user["user_id"], None)
+    return snap | {"status": "disconnected", "live": False}
 
 
 @api.get("/gnss/status")
