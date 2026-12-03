@@ -12,6 +12,8 @@ export default function Predictions() {
   const api = useApi();
   const { selected, loading: dsLoading } = useData();
   const [parameter, setParameter] = useState("clock");
+  const [caps, setCaps] = useState<any[]>([]);
+  const [modelType, setModelType] = useState("random_forest");
   const [lags, setLags] = useState(6);
   const [timeFeatures, setTimeFeatures] = useState(true);
   const [horizon, setHorizon] = useState(12);
@@ -23,6 +25,9 @@ export default function Predictions() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { if (selected && !selected.meta.parameters.includes(parameter)) setParameter(selected.meta.parameters[0]); }, [selected, parameter]);
+  useEffect(() => { api.get("/ml/capabilities").then((r) => setCaps(r.models)).catch((e) => setError(e.message)); }, [api]);
+  const chooseModel = (id: string) => { setModelType(id); const c = caps.find((m) => m.id === id); if (c) setLags(c.default_lags); };
+  const cap = caps.find((m) => m.id === modelType);
 
   const loadModels = useCallback(async (pick?: string) => {
     if (!selected) return;
@@ -44,8 +49,8 @@ export default function Predictions() {
   const train = async () => {
     setBusy("train"); setError(null);
     try {
-      const m = await api.post("/models/train", { dataset_id: selected.id, parameter, model: "random_forest", lags, time_features: timeFeatures });
-      toast.success(`Random Forest trained on ${m.split.train.observations} observations`);
+      const m = await api.post("/models/train", { dataset_id: selected.id, parameter, model: modelType, lags, time_features: timeFeatures });
+      toast.success(`${m.model_name.split(" (")[0]} trained on ${m.split.train.observations} observations`);
       await loadModels(m.id);
     } catch (e: any) { setError(e.message); toast.error("Training failed"); setBusy(""); }
   };
@@ -72,13 +77,13 @@ export default function Predictions() {
   }, [model, forecast]);
 
   if (dsLoading) return <Loading />;
-  if (!selected) return <><PageHeader eyebrow="AI Predictions" title="Random Forest forecasting" /><NoDataset /></>;
+  if (!selected) return <><PageHeader eyebrow="Machine Learning Centre" title="ML forecasting" /><NoDataset /></>;
   const step = selected.meta.intervals.median_seconds;
 
   return (
     <div data-testid="page-predictions">
-      <PageHeader eyebrow="AI Predictions" title="Random Forest forecasting"
-        description="Train a scikit-learn RandomForestRegressor on lagged observations of the selected dataset, then generate recursive forecasts from the saved model. Forecasts are model-generated, not live satellite measurements." />
+      <PageHeader eyebrow="Machine Learning Centre" title="Train & forecast"
+        description="Train Random Forest (scikit-learn), LSTM or PatchTST (PyTorch) on lagged observations of the selected historical dataset, then generate recursive forecasts from the saved model. Forecasts are model-generated, not live satellite measurements." />
       <div className="grid gap-6 xl:grid-cols-3">
         <Panel title="Training setup" testId="training-setup">
           <div className="space-y-4">
@@ -89,25 +94,25 @@ export default function Predictions() {
               </select>
             </Field>
             <Field label="3 · Model">
-              <select className="nv-input" value="random_forest" onChange={() => {}} data-testid="predict-model-select">
-                <option value="random_forest">Random Forest Regressor</option>
-                <option disabled>LSTM — future scope</option><option disabled>PatchTST — future scope</option>
+              <select className="nv-input" value={modelType} onChange={(e) => chooseModel(e.target.value)} data-testid="predict-model-select">
+                {caps.map((m) => <option key={m.id} value={m.id} disabled={!m.available}>{m.name}{m.available ? "" : " — unavailable"}</option>)}
               </select>
+              {cap && <span className="text-xs text-slate-500" data-testid="model-library">{cap.available ? cap.library : `Unavailable: ${cap.library}`}</span>}
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Lag observations" hint="2–24 previous values">
-                <input type="number" min={2} max={24} className="nv-input" value={lags} onChange={(e) => setLags(Number(e.target.value))} data-testid="predict-lags-input" />
+              <Field label="Lag observations" hint={`${cap?.min_lags || 2}–24 previous values`}>
+                <input type="number" min={cap?.min_lags || 2} max={24} className="nv-input" value={lags} onChange={(e) => setLags(Number(e.target.value))} data-testid="predict-lags-input" />
               </Field>
-              <Field label="Time features" hint="hour-of-day sin/cos">
+              <Field label="Time features" hint={modelType === "random_forest" ? "hour-of-day sin/cos" : "RF only"}>
                 <label className="flex h-[38px] items-center gap-2 text-sm text-slate-300">
-                  <input type="checkbox" checked={timeFeatures} onChange={(e) => setTimeFeatures(e.target.checked)} className="accent-cyan-400" data-testid="predict-time-features" /> include
+                  <input type="checkbox" disabled={modelType !== "random_forest"} checked={timeFeatures} onChange={(e) => setTimeFeatures(e.target.checked)} className="accent-cyan-400" data-testid="predict-time-features" /> include
                 </label>
               </Field>
             </div>
             <button className={`${btn.primary} w-full`} onClick={train} disabled={!!busy} data-testid="train-model-btn">
-              {busy === "train" ? <><Loader2 className="h-4 w-4 animate-spin" /> Training Random Forest…</> : <><Cpu className="h-4 w-4" /> 4 · Train model</>}
+              {busy === "train" ? <><Loader2 className="h-4 w-4 animate-spin" /> Training {cap?.name} on the backend…</> : <><Cpu className="h-4 w-4" /> 4 · Train model</>}
             </button>
-            <p className="text-xs leading-relaxed text-slate-500">Chronological 70/15/15 split, no shuffling. Hyper-parameters are chosen on the validation block; metrics come from the untouched test block. Persistence baseline = previous observation.</p>
+            <p className="text-xs leading-relaxed text-slate-500">Chronological 70/15/15 split. RF: hyper-parameters chosen on validation. LSTM/PatchTST: train-only scaling, early stopping on validation. Metrics always come from the untouched test block. Persistence baseline = previous observation. Deep models can take up to ~30 s.</p>
             <ErrorNote message={error} testId="predict-error" />
           </div>
         </Panel>
@@ -115,12 +120,12 @@ export default function Predictions() {
         <Panel title="Training status" className="xl:col-span-2" testId="training-status"
           actions={models.length > 0 && (
             <select className="nv-input py-1 text-xs" value={modelId} onChange={(e) => setModelId(e.target.value)} data-testid="predict-model-history-select">
-              {models.map((m) => <option key={m.id} value={m.id}>{dt(m.trained_at, true)} · lags {m.lags}</option>)}
+              {models.map((m) => <option key={m.id} value={m.id}>{(m.model_name || "Random Forest").split(" (")[0]} · {dt(m.trained_at)} · lags {m.lags}</option>)}
             </select>
           )}>
           {busy === "load" && <Loading label="Loading saved model…" />}
           {!model && busy !== "load" && (
-            <p className="text-sm text-slate-400" data-testid="model-status-untrained">Status: <Pill>not trained</Pill> No Random Forest has been trained for {LABELS[parameter]} on this dataset yet.</p>
+            <p className="text-sm text-slate-400" data-testid="model-status-untrained">Status: <Pill>not trained</Pill> No model has been trained for {LABELS[parameter]} on this dataset yet.</p>
           )}
           {model && (
             <div className="space-y-4">
@@ -131,7 +136,8 @@ export default function Predictions() {
               </div>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {[["Training obs.", model.split.train.observations, "train"], ["Validation obs.", model.split.validation.observations, "val"], ["Test obs.", model.split.test.observations, "test"],
-                  ["Best params", `depth ${model.hyperparameters.max_depth ?? "∞"} · leaf ${model.hyperparameters.min_samples_leaf}`, "params"]].map(([l, v, id]) => (
+                  model.model_type === "random_forest" || !model.model_type ? ["Best params", `depth ${model.hyperparameters.max_depth ?? "∞"} · leaf ${model.hyperparameters.min_samples_leaf}`, "params"]
+                    : ["Epochs (best)", `${model.hyperparameters.epochs_run} (${model.hyperparameters.best_epoch})`, "params"]].map(([l, v, id]) => (
                   <div key={id as string} className="rounded-md border border-[#1E2C4F] bg-[#0B132B] p-3" data-testid={`model-info-${id}`}>
                     <div className="text-[10px] uppercase tracking-widest text-slate-500">{l}</div><div className="mt-1 font-data text-sm text-slate-100">{v as any}</div>
                   </div>
@@ -158,14 +164,14 @@ export default function Predictions() {
             </div>
             <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200" data-testid="forecast-disclaimer">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              Model-generated predictions from historical data — not live satellite measurements. Forecasts are recursive (each step reuses previous predictions), so error grows with horizon; the test RMSE of {num(model.metrics.random_forest.rmse)} {model.unit} applies to one-step predictions only.
+              Model-generated predictions from historical data — not live satellite measurements. Forecasts are recursive (each step reuses previous predictions), so error grows with horizon; the test RMSE of {num(model.metrics.model.rmse)} {model.unit} applies to one-step predictions only.
             </div>
           </Panel>
           <div className="mt-6 grid gap-6 xl:grid-cols-3">
             <Panel title="Prediction graph" subtitle="Last 80 observations, test-block RF predictions and the future forecast" className="xl:col-span-2" testId="prediction-chart-panel">
               <TimeChart data={chart} unit={model.unit} testId="prediction-chart" refX={forecast ? model.history[model.history.length - 1].date : undefined} lines={[
                 { key: "actual", name: "Observed", color: COLORS.actual },
-                { key: "test_pred", name: "RF test prediction", color: "#818CF8", dots: true, width: 1.2 },
+                { key: "test_pred", name: "Model test prediction", color: "#818CF8", dots: true, width: 1.2 },
                 { key: "forecast", name: "Forecast (model-generated)", color: COLORS.forecast, dashed: true, dots: true, width: 2 },
               ]} />
             </Panel>

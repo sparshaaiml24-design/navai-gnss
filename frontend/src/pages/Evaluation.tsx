@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ReferenceLine } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ReferenceLine } from "recharts";
 import { Download } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/lib/api";
@@ -11,7 +11,7 @@ import { MetricsTable, Verdict } from "@/components/navai/Metrics";
 import { COLORS, LABELS, dt, duration, num } from "@/lib/format";
 
 function CompareBars({ model }: any) {
-  const rf = model.metrics.random_forest, base = model.metrics.baseline;
+  const rf = model.metrics.model, base = model.metrics.baseline;
   const data = [{ metric: "MAE", rf: rf.mae, baseline: base.mae }, { metric: "RMSE", rf: rf.rmse, baseline: base.rmse }];
   return (
     <div style={{ height: 240 }} data-testid="metrics-bar-chart">
@@ -21,7 +21,7 @@ function CompareBars({ model }: any) {
           <XAxis dataKey="metric" {...axis} /><YAxis {...axis} width={60} tickFormatter={(v) => Number(v).toPrecision(2)} />
           <Tooltip {...tooltipStyle} formatter={(v: any) => Number(v).toPrecision(5)} cursor={{ fill: "rgba(30,44,79,0.4)" }} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="rf" name="Random Forest" fill={COLORS.actual} radius={[3, 3, 0, 0]} />
+          <Bar dataKey="rf" name={(model.model_name || "Random Forest").split(" (")[0]} fill={COLORS.actual} radius={[3, 3, 0, 0]} />
           <Bar dataKey="baseline" name="Persistence baseline" fill={COLORS.baseline} radius={[3, 3, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
@@ -65,6 +65,55 @@ function Importances({ model }: any) {
   );
 }
 
+function LossCurve({ curve }: any) {
+  return (
+    <div style={{ height: 260 }} data-testid="loss-curve-chart">
+      <ResponsiveContainer>
+        <LineChart data={curve} margin={{ top: 8, right: 16, left: 4, bottom: 4 }}>
+          <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" />
+          <XAxis dataKey="epoch" {...axis} /><YAxis {...axis} width={50} tickFormatter={(v) => Number(v).toPrecision(2)} />
+          <Tooltip {...tooltipStyle} formatter={(v: any) => Number(v).toPrecision(4)} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Line dataKey="train_mse" name="train" stroke="#00F0FF" dot={false} isAnimationActive={false} />
+          <Line dataKey="val_mse" name="validation" stroke="#F59E0B" dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function ModelComparison({ models, parameter, onPick }: any) {
+  const same = models.filter((m: any) => m.parameter === parameter);
+  if (same.length < 2) return null;
+  const latest: any = {};
+  same.forEach((m: any) => { const k = m.model_type || "random_forest"; if (!latest[k]) latest[k] = m; });
+  const rows = Object.values(latest) as any[];
+  const data = [...rows.map((m) => ({ name: (m.model_name || "Random Forest").split(" (")[0], rmse: m.metrics.model.rmse, mae: m.metrics.model.mae })),
+    { name: "Persistence", rmse: rows[0].metrics.baseline.rmse, mae: rows[0].metrics.baseline.mae }];
+  const testRanges = new Set(rows.map((m) => `${m.split.test.start}|${m.split.test.observations}`));
+  return (
+    <Panel title={`Model-wise comparison · ${LABELS[parameter]}`} subtitle="Latest model of each type for this target" testId="model-comparison">
+      <div className="grid gap-6 xl:grid-cols-2">
+        <table className="nv-table"><thead><tr><th>Model</th><th>Lags</th><th>Test N</th><th>MAE</th><th>RMSE</th><th>R²</th><th>vs baseline</th></tr></thead>
+          <tbody>{rows.map((m) => (
+            <tr key={m.id} className="cursor-pointer" onClick={() => onPick(m.id)} data-testid={`compare-row-${m.model_type || "random_forest"}`}>
+              <td className="text-slate-100">{(m.model_name || "Random Forest").split(" (")[0]}</td><td>{m.lags}</td><td>{m.split.test.observations}</td>
+              <td>{num(m.metrics.model.mae)}</td><td>{num(m.metrics.model.rmse)}</td><td>{num(m.metrics.model.r2, 3)}</td>
+              <td>{m.rf_better_than_baseline ? <Pill tone="green">better</Pill> : <Pill tone="amber">worse</Pill>}</td>
+            </tr>))}</tbody></table>
+        <div style={{ height: 220 }}>
+          <ResponsiveContainer>
+            <BarChart data={data}><CartesianGrid stroke="#1E293B" strokeDasharray="3 3" /><XAxis dataKey="name" {...axis} /><YAxis {...axis} width={60} tickFormatter={(v) => Number(v).toPrecision(2)} />
+              <Tooltip {...tooltipStyle} formatter={(v: any) => Number(v).toPrecision(5)} cursor={{ fill: "rgba(30,44,79,0.4)" }} /><Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar dataKey="mae" name="MAE" fill="#007AFF" radius={[3, 3, 0, 0]} /><Bar dataKey="rmse" name="RMSE" fill="#00F0FF" radius={[3, 3, 0, 0]} /></BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+      {testRanges.size > 1 && <p className="mt-3 text-xs text-amber-300" data-testid="comparison-warning">Models used different lag counts, so their test blocks differ slightly. Train with the same lag count for a strictly like-for-like comparison.</p>}
+    </Panel>
+  );
+}
+
 export default function Evaluation() {
   const api = useApi();
   const { selected, loading: dsLoading } = useData();
@@ -86,7 +135,7 @@ export default function Evaluation() {
   if (!selected) return <><PageHeader eyebrow="Model Evaluation" title="Model evaluation" /><NoDataset /></>;
   return (
     <div data-testid="page-model-evaluation">
-      <PageHeader eyebrow="Model Evaluation" title="Random Forest vs persistence"
+      <PageHeader eyebrow="Model Evaluation" title="Models vs persistence baseline"
         description="Metrics are calculated by the backend on the chronologically held-out test block. Persistence baseline predicts each value as the previous observation."
         actions={models?.length ? <>
           <button className={btn.secondary} onClick={() => api.download(`/reports/models/${modelId}/evaluation.csv`, "evaluation.csv").then(() => toast.success("Evaluation downloaded")).catch((e) => toast.error(e.message))} data-testid="evaluation-download-btn"><Download className="h-4 w-4" /> Test predictions CSV</button>
@@ -95,18 +144,18 @@ export default function Evaluation() {
       <ErrorNote message={error} />
       {!models && <Loading />}
       {models && !models.length && (
-        <Panel testId="evaluation-empty"><p className="text-sm text-slate-400">No trained models for <b>{selected.name}</b>. <Link to="/predictions" className="text-cyan-300 underline">Train a Random Forest</Link> first.</p></Panel>
+        <Panel testId="evaluation-empty"><p className="text-sm text-slate-400">No trained models for <b>{selected.name}</b>. <Link to="/predictions" className="text-cyan-300 underline">Train a model in the ML Centre</Link> first.</p></Panel>
       )}
       {models && models.length > 0 && (
         <div className="space-y-6">
           <Panel title="All models for this dataset" testId="evaluation-models-table">
             <div className="overflow-x-auto nv-scroll"><table className="nv-table">
-              <thead><tr><th></th><th>Parameter</th><th>Trained</th><th>Lags</th><th>RF MAE</th><th>RF RMSE</th><th>RF R²</th><th>Base MAE</th><th>Base RMSE</th><th>Base R²</th><th>Result</th></tr></thead>
+              <thead><tr><th></th><th>Parameter</th><th>Model</th><th>Trained</th><th>Lags</th><th>RF MAE</th><th>RF RMSE</th><th>RF R²</th><th>Base MAE</th><th>Base RMSE</th><th>Base R²</th><th>Result</th></tr></thead>
               <tbody>{models.map((m) => (
                 <tr key={m.id} onClick={() => setModelId(m.id)} className="cursor-pointer" data-testid={`evaluation-model-row-${m.id}`}>
                   <td><input type="radio" readOnly checked={m.id === modelId} className="accent-cyan-400" /></td>
-                  <td className="text-slate-100">{LABELS[m.parameter]}</td><td>{dt(m.trained_at, true)}</td><td>{m.lags}</td>
-                  <td>{num(m.metrics.random_forest.mae)}</td><td>{num(m.metrics.random_forest.rmse)}</td><td>{num(m.metrics.random_forest.r2, 3)}</td>
+                  <td className="text-slate-100">{LABELS[m.parameter]}</td><td>{(m.model_name || "Random Forest").split(" (")[0]}</td><td>{dt(m.trained_at, true)}</td><td>{m.lags}</td>
+                  <td>{num(m.metrics.model.mae)}</td><td>{num(m.metrics.model.rmse)}</td><td>{num(m.metrics.model.r2, 3)}</td>
                   <td>{num(m.metrics.baseline.mae)}</td><td>{num(m.metrics.baseline.rmse)}</td><td>{num(m.metrics.baseline.r2, 3)}</td>
                   <td>{m.rf_better_than_baseline ? <Pill tone="green">better</Pill> : <Pill tone="amber">worse</Pill>}</td>
                 </tr>
@@ -115,34 +164,36 @@ export default function Evaluation() {
           </Panel>
           {!model ? <Loading /> : (
             <>
+              <ModelComparison models={models} parameter={model.parameter} onPick={setModelId} />
               <div className="grid gap-6 xl:grid-cols-3">
                 <Panel title={`Test metrics · ${model.parameter_label}`} className="xl:col-span-2" testId="evaluation-metrics">
                   <MetricsTable model={model} testId="eval-metrics-table" />
                   <div className="mt-4"><Verdict model={model} /></div>
-                  <p className="mt-3 text-xs text-slate-500">Validation block — RF RMSE {num(model.metrics.validation_random_forest.rmse)} vs baseline {num(model.metrics.validation_baseline.rmse)}. RMSE skill vs baseline: <span className="font-data">{model.rmse_skill_vs_baseline === null ? "—" : `${(model.rmse_skill_vs_baseline * 100).toFixed(1)}%`}</span></p>
+                  <p className="mt-3 text-xs text-slate-500">Validation block — model RMSE {num(model.metrics.validation_model.rmse)} vs baseline {num(model.metrics.validation_baseline.rmse)}. RMSE skill vs baseline: <span className="font-data">{model.rmse_skill_vs_baseline === null ? "—" : `${(model.rmse_skill_vs_baseline * 100).toFixed(1)}%`}</span></p>
                 </Panel>
                 <Panel title="MAE / RMSE comparison"><CompareBars model={model} /></Panel>
               </div>
               <Panel title="Actual vs predicted (test block)" subtitle="One-step-ahead predictions using only earlier observations" testId="actual-vs-predicted-panel">
                 <TimeChart data={series} unit={model.unit} testId="actual-vs-predicted-chart" lines={[
                   { key: "actual", name: "Actual", color: COLORS.actual, dots: true },
-                  { key: "predicted", name: "Random Forest", color: COLORS.predicted, dots: true },
+                  { key: "predicted", name: (model.model_name || "Random Forest").split(" (")[0], color: COLORS.predicted, dots: true },
                   { key: "baseline", name: "Persistence baseline", color: COLORS.baseline, dashed: true },
                 ]} />
               </Panel>
               <div className="grid gap-6 xl:grid-cols-3">
                 <Panel title="Predicted vs actual scatter" subtitle="Dashed line = perfect prediction"><ScatterFit model={model} /></Panel>
                 <Panel title="Residuals (RF − actual)"><TimeChart data={series} unit={model.unit} height={260} lines={[{ key: "residual", name: "Residual", color: "#F43F5E", dots: true }]} /></Panel>
-                <Panel title="Feature importance"><Importances model={model} /></Panel>
+                {model.feature_importances?.length ? <Panel title="Feature importance"><Importances model={model} /></Panel>
+                  : <Panel title="Training curve (real losses)" subtitle="Standardised MSE per epoch"><LossCurve curve={model.loss_curve || []} /></Panel>}
               </div>
               <div className="grid gap-6 xl:grid-cols-2">
                 <Panel title="Training & testing information" testId="evaluation-training-info">
                   <table className="nv-table"><tbody>
-                    <tr><td className="text-slate-500">Model</td><td>{model.model_name} · {model.n_estimators} trees · random_state 42</td></tr>
+                    <tr><td className="text-slate-500">Model</td><td>{model.model_name}{model.n_estimators ? ` · ${model.n_estimators} trees` : ""} · seed 42</td></tr>
                     <tr><td className="text-slate-500">Split method</td><td>{model.split.method}</td></tr>
                     {["train", "validation", "test"].map((k) => <tr key={k} data-testid={`split-${k}`}><td className="text-slate-500 capitalize">{k}</td><td>{model.split[k].observations} obs · {dt(model.split[k].start, true)} → {dt(model.split[k].end, true)}</td></tr>)}
-                    <tr><td className="text-slate-500">Features</td><td className="whitespace-normal">{model.features.join(", ")}</td></tr>
-                    <tr><td className="text-slate-500">Selected params</td><td>max_depth={String(model.hyperparameters.max_depth)}, min_samples_leaf={model.hyperparameters.min_samples_leaf}</td></tr>
+                    <tr><td className="text-slate-500">Features</td><td className="whitespace-normal break-words" style={{ maxWidth: 360 }}>{model.features.join(", ")}</td></tr>
+                    <tr><td className="text-slate-500">Selected params</td><td className="whitespace-normal">{Object.entries(model.hyperparameters).map(([k, v]) => `${k}=${String(v)}`).join(", ")}</td></tr>
                     <tr><td className="text-slate-500">Saved artifact</td><td>{model.artifact_format} · {(model.artifact_bytes / 1024).toFixed(1)} KB</td></tr>
                   </tbody></table>
                   <p className="mt-3 text-xs leading-relaxed text-slate-500">{model.protocol}</p>

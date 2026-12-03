@@ -73,13 +73,13 @@ def analysis_csv(dataset, kind):
 def evaluation_csv(model):
     rows = [[e["date"], fmt(e["actual"], 10), fmt(e["predicted"], 10), fmt(e["baseline"], 10),
              fmt(e["predicted"] - e["actual"], 10), fmt(e["baseline"] - e["actual"], 10)] for e in model["evaluation"]]
-    return to_csv(["timestamp_utc", "actual", "random_forest_predicted", "persistence_baseline", "rf_error", "baseline_error"], rows)
+    return to_csv(["timestamp_utc", "actual", "model_predicted", "persistence_baseline", "rf_error", "baseline_error"], rows)
 
 
 def metrics_csv(models):
     rows = []
     for m in models:
-        for name, key in (("Random Forest", "random_forest"), ("Persistence baseline", "baseline")):
+        for name, key in ((m.get("model_name", "Random Forest"), "model"), ("Persistence baseline", "baseline")):
             x = m["metrics"][key]
             rows.append([m["id"], m["dataset_name"], m["orbit_type"], m["parameter"], m["unit"] or "unknown", name, fmt(x["mae"], 10),
                          fmt(x["rmse"], 10), fmt(x["r2"], 10), x["n"], m["split"]["train"]["observations"],
@@ -163,19 +163,19 @@ def pdf_report(dataset, models, predictions):
         story.append(Spacer(1, 6))
         story.append(_chart(f"{title[3:]} vs observation index", dates, {LABELS[p]: [r[p] for r in result["rows"]] for p in result["parameters"]}))
 
-    story += [PageBreak(), Paragraph("4. Random Forest models and persistence baseline", styles["Heading2"])]
+    story += [PageBreak(), Paragraph("4. ML models (Random Forest / LSTM / PatchTST) vs persistence baseline", styles["Heading2"])]
     if not models:
         story.append(Paragraph("No models have been trained on this dataset yet.", small))
     for m in models:
-        rf, base = m["metrics"]["random_forest"], m["metrics"]["baseline"]
-        story += [Spacer(1, 6), Paragraph(f"<b>{m['parameter_label']}</b> ({m['unit'] or 'unknown'}) · lags={m['lags']} · trained {m['trained_at'][:16]}", small),
+        rf, base = m["metrics"]["model"], m["metrics"]["baseline"]
+        story += [Spacer(1, 6), Paragraph(f"<b>{m['parameter_label']}</b> · {m.get('model_name', 'Random Forest')} ({m['unit'] or 'unknown'}) · lags={m['lags']} · trained {m['trained_at'][:16]}", small),
                   _table([["Model", "MAE", "RMSE", "R²", "Test N"],
-                          ["Random Forest", fmt(rf["mae"], 4), fmt(rf["rmse"], 4), fmt(rf["r2"], 4), rf["n"]],
+                          [m.get("model_name", "Random Forest").split(" (")[0], fmt(rf["mae"], 4), fmt(rf["rmse"], 4), fmt(rf["r2"], 4), rf["n"]],
                           ["Persistence baseline", fmt(base["mae"], 4), fmt(base["rmse"], 4), fmt(base["r2"], 4), base["n"]]]),
                   Paragraph(f"Split: train {m['split']['train']['observations']} / validation {m['split']['validation']['observations']} / test "
                             f"{m['split']['test']['observations']} ({m['split']['method']}). {m['verdict']}", small),
                   _chart("Test block: actual vs predicted", [e["date"] for e in m["evaluation"]],
-                         {"Actual": [e["actual"] for e in m["evaluation"]], "Random Forest": [e["predicted"] for e in m["evaluation"]],
+                         {"Actual": [e["actual"] for e in m["evaluation"]], "Model": [e["predicted"] for e in m["evaluation"]],
                           "Persistence": [e["baseline"] for e in m["evaluation"]]}, height=45 * mm)]
 
     story += [Spacer(1, 8), Paragraph("5. Model-generated forecasts", styles["Heading2"])]
@@ -187,5 +187,43 @@ def pdf_report(dataset, models, predictions):
                             [[r["step"], r["date"][:16].replace("T", " "), fmt(r["predicted"], 5)] for r in p["rows"][:24]]))
     story += [Spacer(1, 8), Paragraph("Limitations: offline historical data only; no live NTRIP/RTCM/IGS-SSR ingestion; no satellite IDs unless present in CSV; "
                                       "forecast error grows with horizon because forecasts are recursive.", small)]
+    doc.build(story)
+    return buf.getvalue()
+
+
+def consolidated_pdf(datasets, models):
+    """GEO vs MEO consolidated report built from stored datasets and trained models."""
+    from navai.analysis import frame_of, stats
+    styles = getSampleStyleSheet()
+    small = styles["BodyText"].clone("small2", fontSize=8, leading=10)
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+                            title="NavAI consolidated GEO/MEO report")
+    story = [Paragraph("NavAI – Consolidated GEO / MEO Report", styles["Title"]),
+             Paragraph(f"Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} · {len(datasets)} dataset(s) · {len(models)} model(s). "
+                       "Historical uploaded data only; forecasts are model-generated.", small), Spacer(1, 8),
+             Paragraph("1. Datasets", styles["Heading2"])]
+    story.append(_table([["Dataset", "Orbit", "Valid obs.", "Span (UTC)", "Median interval (s)"]] +
+                        [[d["name"][:40], d["meta"]["orbit_type"], d["meta"]["valid_rows"], f"{d['meta']['start'][:16]} → {d['meta']['end'][:16]}",
+                          fmt(d["meta"]["intervals"]["median_seconds"])] for d in datasets]))
+    story += [Spacer(1, 8), Paragraph("2. Error statistics by dataset", styles["Heading2"])]
+    rows = [["Dataset", "Orbit", "Parameter", "Unit", "Mean", "Std", "RMS", "Max |v|"]]
+    for d in datasets:
+        df = frame_of(d["rows"])
+        for p in d["meta"]["parameters"]:
+            s_ = stats(df[p], df["date"])
+            rows.append([d["name"][:28], d["meta"]["orbit_type"], LABELS[p], unit(d["meta"], p), fmt(s_["mean"], 4), fmt(s_["std"], 4), fmt(s_["rms"], 4),
+                         fmt(max(abs(s_["min"]), abs(s_["max"])), 4)])
+    story.append(_table(rows))
+    story += [Spacer(1, 8), Paragraph("3. Model evaluation (held-out test block)", styles["Heading2"])]
+    if models:
+        story.append(_table([["Dataset", "Orbit", "Target", "Model", "MAE", "RMSE", "R²", "Baseline RMSE", "Beats baseline"]] +
+                            [[m["dataset_name"][:24], m["orbit_type"], m["parameter"], m.get("model_name", "Random Forest").split(" (")[0], fmt(m["metrics"]["model"]["mae"], 4),
+                              fmt(m["metrics"]["model"]["rmse"], 4), fmt(m["metrics"]["model"]["r2"], 3), fmt(m["metrics"]["baseline"]["rmse"], 4),
+                              "yes" if m["rf_better_than_baseline"] else "no"] for m in models]))
+    else:
+        story.append(Paragraph("No models trained yet.", small))
+    story += [Spacer(1, 8), Paragraph("Notes: values are precomputed errors from the uploaded CSVs. Negative R² means the model is worse than predicting the "
+                                      "test mean. Live NTRIP/RTCM data is not mixed into these historical results.", small)]
     doc.build(story)
     return buf.getvalue()

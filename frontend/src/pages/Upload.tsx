@@ -100,7 +100,8 @@ export default function Upload() {
   const choose = async (f: File | undefined) => {
     if (!f) return;
     setFile(f); setReport(null); setResult(null); setError(null);
-    if (!orbit) setOrbit(/geo/i.test(f.name) ? "GEO" : /meo/i.test(f.name) ? "MEO" : "");
+    if (/geo/i.test(f.name)) setOrbit("GEO");
+    else if (/meo/i.test(f.name)) setOrbit("MEO");
     setBusy("inspect");
     try {
       const form = new FormData(); form.append("file", f);

@@ -11,6 +11,8 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from navai.analysis import frame_of
 from navai.preprocessing import DataError, LABELS
 
+MODELS = {"random_forest": "RandomForestRegressor (scikit-learn)", "lstm": "LSTM (PyTorch)", "patchtst": "PatchTST-style Transformer (PyTorch)"}
+
 MIN_TRAIN, MIN_VAL, MIN_TEST = 20, 5, 5
 GRID = [dict(max_depth=d, min_samples_leaf=l) for d in (3, 5, 8, None) for l in (1, 3)]
 
@@ -47,7 +49,9 @@ def build(values, times, lags, time_features):
     return np.asarray(x), np.asarray(y)
 
 
-def train(dataset, parameter, lags=6, time_features=True, n_estimators=200):
+def train(dataset, parameter, lags=6, time_features=True, n_estimators=200, model_type="random_forest"):
+    if model_type not in MODELS:
+        raise DataError(f"Unknown model '{model_type}'.")
     meta = dataset["meta"]
     if parameter not in meta["parameters"]:
         raise DataError(f"Parameter '{parameter}' is not available in this dataset.")
@@ -67,20 +71,44 @@ def train(dataset, parameter, lags=6, time_features=True, n_estimators=200):
     sl_tr, sl_va, sl_te = slice(0, n_train), slice(n_train, n_train + n_val), slice(n_train + n_val, n)
     target_dates = df["date"].iloc[lags:].reset_index(drop=True)
 
-    search = []
-    for params in GRID:
-        model = RandomForestRegressor(n_estimators=n_estimators, random_state=42, n_jobs=1, **params)
-        model.fit(x[sl_tr], y[sl_tr])
-        search.append((float(np.sqrt(mean_squared_error(y[sl_va], model.predict(x[sl_va])))), params))
-    best_rmse, best = min(search, key=lambda s: s[0])
-    val_model = RandomForestRegressor(n_estimators=n_estimators, random_state=42, n_jobs=1, **best).fit(x[sl_tr], y[sl_tr])
-    val_rf = metrics(y[sl_va], val_model.predict(x[sl_va]))
-    val_base = metrics(y[sl_va], x[sl_va][:, 0])
-
-    model = RandomForestRegressor(n_estimators=n_estimators, random_state=42, n_jobs=1, **best)
-    model.fit(np.vstack([x[sl_tr], x[sl_va]]), np.concatenate([y[sl_tr], y[sl_va]]))
-    rf_pred = model.predict(x[sl_te])
     base_pred = x[sl_te][:, 0]  # persistence: next value = previous observed value
+    val_base = metrics(y[sl_va], x[sl_va][:, 0])
+    extra = {}
+    if model_type == "random_forest":
+        search = []
+        for params in GRID:
+            model = RandomForestRegressor(n_estimators=n_estimators, random_state=42, n_jobs=1, **params)
+            model.fit(x[sl_tr], y[sl_tr])
+            search.append((float(np.sqrt(mean_squared_error(y[sl_va], model.predict(x[sl_va])))), params))
+        best_rmse, best = min(search, key=lambda s: s[0])
+        val_model = RandomForestRegressor(n_estimators=n_estimators, random_state=42, n_jobs=1, **best).fit(x[sl_tr], y[sl_tr])
+        val_rf = metrics(y[sl_va], val_model.predict(x[sl_va]))
+        model = RandomForestRegressor(n_estimators=n_estimators, random_state=42, n_jobs=1, **best)
+        model.fit(np.vstack([x[sl_tr], x[sl_va]]), np.concatenate([y[sl_tr], y[sl_va]]))
+        rf_pred = model.predict(x[sl_te])
+        names = feature_names(lags, time_features)
+        importances = sorted(({"feature": f, "importance": float(v)} for f, v in zip(names, model.feature_importances_)), key=lambda r: -r["importance"])
+        hyper = {k: v for k, v in best.items()}
+        validation_search = [dict(params={k: v for k, v in p.items()}, val_rmse=r) for r, p in search]
+        protocol = ("Hyper-parameters chosen on the validation block (model fit on train only). Final model refit on train+validation and "
+                    "evaluated once on the untouched test block with one-step-ahead predictions using only earlier observations.")
+        artifact = dict(model_type=model_type, model=model, parameter=parameter, lags=lags, time_features=time_features, features=names)
+    else:
+        from navai import deep
+        try:
+            out = deep.fit(values, times, lags, n_train, n_val, model_type)
+        except ValueError as exc:
+            raise DataError(str(exc))
+        rf_pred = out["test_pred"]
+        val_rf = metrics(y[sl_va], out["val_pred"])
+        names = ["value (standardised with train-only mean/std)", "gap to next observation (h, / train median gap)"]
+        importances, validation_search = [], []
+        hyper = {"epochs_run": out["epochs_run"], "best_epoch": out["best_epoch"], "trainable_parameters": out["parameters"],
+                 "optimizer": "Adam lr=3e-3 wd=1e-4", "early_stopping_patience": 40}
+        extra = {"loss_curve": out["loss_curve"]}
+        protocol = ("Scaler fitted on training observations only. Network trained on the training block; the validation block is used only for "
+                    "early stopping (best epoch restored). Evaluated once on the untouched test block with one-step-ahead predictions.")
+        artifact = dict(model_type=model_type, state_dict=out["state_dict"], scaler=out["scaler"], parameter=parameter, lags=lags, features=names)
     rf_m, base_m = metrics(y[sl_te], rf_pred), metrics(y[sl_te], base_pred)
     better = rf_m["rmse"] < base_m["rmse"]
     skill = 1 - rf_m["rmse"] / base_m["rmse"] if base_m["rmse"] > 0 else None
@@ -88,32 +116,29 @@ def train(dataset, parameter, lags=6, time_features=True, n_estimators=200):
     def segment(sl):
         return dict(observations=int(sl.stop - sl.start), start=target_dates.iloc[sl.start].isoformat(), end=target_dates.iloc[sl.stop - 1].isoformat())
 
-    names = feature_names(lags, time_features)
-    importances = sorted(({"feature": f, "importance": float(v)} for f, v in zip(names, model.feature_importances_)), key=lambda r: -r["importance"])
     evaluation = [dict(date=target_dates.iloc[n_train + n_val + i].strftime("%Y-%m-%dT%H:%M:%SZ"), actual=float(y[sl_te][i]),
                        predicted=float(rf_pred[i]), baseline=float(base_pred[i])) for i in range(n_test)]
     fit_rows = [dict(date=target_dates.iloc[i].strftime("%Y-%m-%dT%H:%M:%SZ"), actual=float(y[i]),
                      split="train" if i < n_train else "validation" if i < n_train + n_val else "test") for i in range(n)]
     step = float(np.median(np.diff(times))) if len(times) > 1 else None
-    verdict = (f"Random Forest RMSE is {abs(skill) * 100:.1f}% lower than the persistence baseline on the held-out test set." if better and skill is not None
-               else f"Random Forest did NOT beat the persistence baseline on the held-out test set (RMSE {rf_m['rmse']:.4g} vs {base_m['rmse']:.4g}). "
+    label = MODELS[model_type].split(" (")[0]
+    verdict = (f"{label} RMSE is {abs(skill) * 100:.1f}% lower than the persistence baseline on the held-out test set." if better and skill is not None
+               else f"{label} did NOT beat the persistence baseline on the held-out test set (RMSE {rf_m['rmse']:.4g} vs {base_m['rmse']:.4g}). "
                     "For this series, simply repeating the last observation is as good or better.")
     result = dict(
-        model_name="RandomForestRegressor (scikit-learn)", parameter=parameter, parameter_label=LABELS[parameter],
+        model_name=MODELS[model_type], model_type=model_type, parameter=parameter, parameter_label=LABELS[parameter],
         unit=meta["units"].get(parameter), dataset_id=dataset["id"], dataset_name=dataset["name"], orbit_type=meta["orbit_type"],
-        lags=lags, time_features=time_features, n_estimators=n_estimators, hyperparameters={k: v for k, v in best.items()},
-        validation_search=[dict(params={k: v for k, v in p.items()}, val_rmse=r) for r, p in search],
+        lags=lags, time_features=time_features, n_estimators=n_estimators if model_type == "random_forest" else None, hyperparameters=hyper,
+        validation_search=validation_search, **extra,
         features=names, feature_importances=importances,
         valid_observations=int(len(values)), windows=n,
         split=dict(train=segment(sl_tr), validation=segment(sl_va), test=segment(sl_te), method="Chronological 70% / 15% / 15% (no shuffling)"),
-        metrics=dict(random_forest=rf_m, baseline=base_m, validation_random_forest=val_rf, validation_baseline=val_base),
+        metrics=dict(model=rf_m, baseline=base_m, validation_model=val_rf, validation_baseline=val_base),
         rf_better_than_baseline=better, rmse_skill_vs_baseline=skill, verdict=verdict,
         evaluation=evaluation, history=fit_rows, sampling_step_seconds=step,
-        protocol=("Hyper-parameters chosen on the validation block (model fit on train only). Final model refit on train+validation and "
-                  "evaluated once on the untouched test block with one-step-ahead predictions using only earlier observations."),
+        protocol=protocol,
         trained_at=datetime.now(timezone.utc).isoformat())
-    artifact = dict(model=model, parameter=parameter, lags=lags, time_features=time_features,
-                    last_values=values[-lags:].tolist(), last_times=times[-lags:].tolist(), step=step, features=names)
+    artifact.update(last_values=values[-lags:].tolist(), last_times=times[-lags:].tolist(), step=step)
     buffer = io.BytesIO()
     joblib.dump(artifact, buffer, compress=3)
     return result, buffer.getvalue()
@@ -130,10 +155,17 @@ def forecast(artifact, horizon):
     if not step or step <= 0:
         raise DataError("Sampling interval could not be determined; forecasting is unavailable.")
     values, times = list(artifact["last_values"]), list(artifact["last_times"])
+    kind = artifact.get("model_type", "random_forest")
+    if kind != "random_forest":
+        from navai import deep
+        net = deep.load(artifact)
     rows = []
     for k in range(1, horizon + 1):
         t = times[-1] + step
-        value = float(artifact["model"].predict(np.asarray([make_row(values, times, t, artifact["lags"], artifact["time_features"])]))[0])
+        if kind == "random_forest":
+            value = float(artifact["model"].predict(np.asarray([make_row(values, times, t, artifact["lags"], artifact["time_features"])]))[0])
+        else:
+            value = deep.predict_next(net, artifact, values, times, t)
         values.append(value)
         times.append(t)
         rows.append(dict(step=k, date=pd.Timestamp(t, unit="s", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), predicted=value))

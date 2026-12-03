@@ -1,0 +1,42 @@
+{
+  "summary": "Full backend + frontend test of NavAI using the public preview URL. Backend: tests/test_api.py passes 50/50 against the public URL after a one-line test fix (URL-encoding the '+' in the Clerk email lookup). New pytest edge-case suite passes 13/13 (inspect, non-CSV, empty CSV, bad orbit, incompatible not saved, GEO 142/136/6 dup/9 re-read, MEO2 143, MEO 46/44 dup, lag bounds, insufficient data, horizon bounds, cascade delete, 404s, invalid token). Frontend tested with Playwright using a Clerk sign-in ticket (__clerk_ticket): signed-out redirect to /sign-in, empty states (second user), real KPIs, upload of incompatible/GEO/MEO2/MEO with exact expected counts, header dataset switching across Clock/Ephemeris/Predictions, clock KPIs/chart/trend/table/CSV, ephemeris X/Y/Z toggles, 3D chart, stats table (m), CSV, RF training (91/20/19 split, metrics, verdict), forecast (10 rows, chart, disclaimer, CSV), horizon>48 error, lag 24 on MEO_Train shows Insufficient error, Model Evaluation (all panels, both downloads), Reports (all 8 downloads OK incl. PDF), About future scope, delete dataset (rows/models removed, overview KPI updated), mobile drawer nav. All requested features work; only minor UX/design issues found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/models/{id}/forecast", "issue": "Out-of-range horizon returns raw pydantic text 'horizon: Input should be less than or equal to 48', which the UI shows as-is. Works, but not user-friendly."},
+      {"endpoint": "GET /api/overview", "issue": "analyze() runs synchronously in the async handler for up to 6 datasets, blocking the event loop (all other analysis routes use run_in_threadpool)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Upload orbit auto-detect", "issue": "Orbit is only guessed from the filename when no orbit is selected yet. After a GEO upload, choosing DATA_MEO_*.csv keeps GEO selected, so a user can easily save a MEO file as GEO.", "selector": "[data-testid='orbit-meo-btn']", "priority": "MEDIUM"},
+      {"component": "Evaluation > Training & testing information", "issue": "The long 'Features' value overflows the panel's right edge instead of wrapping.", "selector": "[data-testid='evaluation-training-info']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Header dataset selector", "issues": ["Datasets with the same filename (e.g. two DATA_GEO_Train.csv) cannot be told apart. Add the upload time or valid row count."]},
+      {"screen": "Upload", "issues": ["The disabled 'Validate, preprocess & save' button looks almost the same as the enabled one (slightly dimmer teal)."]},
+      {"screen": "Ephemeris KPIs", "issues": ["Labels read 'X MEAN (Σ)'. The Σ symbol is confusing (it normally means a sum); consider 'X mean'."]},
+      {"screen": "AI Predictions (untrained)", "issues": ["The Training status panel has a large empty area when there is no model."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_api.py", "/app/backend/tests/test_navai_edge_cases.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Upload.tsx choose(): re-detect the orbit from the filename on every file pick (or at least when the name contains geo/meo), not only when the orbit is empty",
+    "Evaluation training-info: let the Features cell wrap (break-words / whitespace-normal)",
+    "Optionally: make the horizon >48 error friendly (clamp the input or catch it client-side); add upload time to header select labels; wrap analyze() in /api/overview with run_in_threadpool"
+  ],
+  "critical_code_review_comments": [
+    "tests/test_api.py token_for(): '+' in the email query string was not URL-encoded, so the lookup failed once the user existed and the script crashed with Clerk 422 'email taken'. Fixed with urllib.parse.quote.",
+    "server.py /api/overview calls analyze() synchronously inside an async route (event-loop blocking).",
+    "/app/memory/test_credentials.md is EMPTY, even though the review request says it documents the Clerk test user and ticket method. Please fill it in (user emails, how to mint a sign-in ticket via POST https://api.clerk.com/v1/sign_in_tokens and open /sign-in?__clerk_ticket=...).",
+    "Earlier frontend typecheck errors (TS2307 @clerk/ui/themes, TS2591 process) are in the log, but the latest compile says 'No issues found'."
+  ],
+  "updated_files": ["/app/backend/tests/test_api.py", "/app/backend/tests/test_navai_edge_cases.py"],
+  "success_rate": {"backend": "100% (50/50 + 13/13)", "frontend": "100% of requested flows; 2 minor UI bugs + design nits"},
+  "test_credentials": "/app/memory/test_credentials.md is empty. Used Clerk users navai.tester+clerk_test@example.com and navai.other+clerk_test@example.com (found via the Clerk Backend API), signed in to the UI with sign-in tickets (POST /v1/sign_in_tokens -> /sign-in?__clerk_ticket=TOKEN).",
+  "seed_data_creation": "None left behind. The UI datasets I uploaded (GEO 7656ead8..., MEO 9d1b4203..., MEO2 b8bc12c6...) were deleted by id; the pytest/test_api data cleans itself up. The pre-existing GEO dataset 23e05235... and its clock model were not touched. A real user (sparsha.aiml24@cmrit.ac.in) exists in Clerk and was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend with: cd /app/backend && NAVAI_TEST_URL=<public url> python3 tests/test_api.py, and pytest tests/test_navai_edge_cases.py (pytest.ini forces -n 2; do not pass -p no:xdist). For the UI, mint a Clerk sign-in ticket with CLERK_SECRET_KEY (each ticket works once) and open /sign-in?__clerk_ticket=... Mobile has two nav-item-* elements (desktop is hidden), so use the :visible selector. Downloads trigger anchor clicks, so page.expect_download works."
+}

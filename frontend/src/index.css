@@ -57,6 +57,14 @@
 }
 
 .nv-fade-in { animation: nvFade 0.35s ease-out both; }
+.nv-page { animation: nvFade 0.3s ease-out both; }
+.nv-orbit { animation: nvSpin linear infinite; transform-origin: center; transform-box: fill-box; }
+.nv-pulse { animation: nvPulse 1.6s ease-in-out infinite; }
+@keyframes nvSpin { to { transform: rotate(360deg); } }
+@keyframes nvPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
 @keyframes nvFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .nv-scroll::-webkit-scrollbar { width: 8px; height: 8px; }

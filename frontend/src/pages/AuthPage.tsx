@@ -19,7 +19,7 @@ export default function AuthPage({ children }: { children: React.ReactNode }) {
             evaluated honestly against a persistence baseline.
           </p>
         </div>
-        <p className="font-data text-[11px] uppercase tracking-wider text-slate-600">Offline historical datasets · no live satellite feed</p>
+        <p className="font-data text-[11px] uppercase tracking-wider text-slate-600">Historical datasets · live NTRIP / RTCM decoding kept separate</p>
       </div>
       <div className="flex flex-1 items-center justify-center p-6" data-testid="auth-page">{children}</div>
     </div>

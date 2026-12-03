@@ -1,19 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { UserButton } from "@clerk/react";
-import { CheckCircle2, Clock, Compass, Cpu, FileText, LayoutDashboard, Menu, Orbit, Satellite, UploadCloud, X } from "lucide-react";
+import { BookOpen, CheckCircle2, Clock, Compass, Cpu, FileText, GitCompare, LayoutDashboard, Menu, Orbit, Radio, RadioTower, Satellite, UploadCloud, X } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import { healthUrl } from "@/lib/api";
 
 export const NAV = [
-  { to: "/", label: "Mission Overview", icon: LayoutDashboard, id: "overview" },
-  { to: "/upload", label: "Dataset Upload", icon: UploadCloud, id: "upload" },
-  { to: "/clock", label: "Clock Error Analysis", icon: Clock, id: "clock" },
-  { to: "/ephemeris", label: "Ephemeris Error Analysis", icon: Orbit, id: "ephemeris" },
-  { to: "/predictions", label: "AI Predictions", icon: Cpu, id: "predictions" },
-  { to: "/evaluation", label: "Model Evaluation", icon: CheckCircle2, id: "evaluation" },
-  { to: "/reports", label: "Reports", icon: FileText, id: "reports" },
-  { to: "/about", label: "About & Future Scope", icon: Compass, id: "about" },
+  { to: "/", label: "Mission Overview", icon: LayoutDashboard, id: "overview", group: "Historical data" },
+  { to: "/upload", label: "Dataset Upload", icon: UploadCloud, id: "upload", group: "Historical data" },
+  { to: "/clock", label: "Clock Error Analysis", icon: Clock, id: "clock", group: "Historical data" },
+  { to: "/ephemeris", label: "Ephemeris Error Analysis", icon: Orbit, id: "ephemeris", group: "Historical data" },
+  { to: "/compare", label: "GEO vs MEO", icon: GitCompare, id: "compare", group: "Historical data" },
+  { to: "/predictions", label: "ML Centre", icon: Cpu, id: "predictions", group: "Machine learning" },
+  { to: "/evaluation", label: "Model Evaluation", icon: CheckCircle2, id: "evaluation", group: "Machine learning" },
+  { to: "/ntrip", label: "NTRIP & Sourcetable", icon: RadioTower, id: "ntrip", group: "Live GNSS" },
+  { to: "/gnss", label: "GNSS Live Monitor", icon: Radio, id: "gnss", group: "Live GNSS" },
+  { to: "/reports", label: "Reports", icon: FileText, id: "reports", group: "Resources" },
+  { to: "/learn", label: "Learning Guide", icon: BookOpen, id: "learn", group: "Resources" },
+  { to: "/about", label: "About & Future Scope", icon: Compass, id: "about", group: "Resources" },
 ];
 
 function BackendStatus() {
@@ -56,16 +60,19 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div className="mt-1 font-data text-[10px] uppercase tracking-[0.2em] text-cyan-400/70">Satellite Intelligence</div>
         </div>
       </div>
-      <nav className="flex-1 space-y-0.5 px-3">
-        {NAV.map(({ to, label, icon: Icon, id }) => (
-          <NavLink key={to} to={to} end={to === "/"} onClick={onNavigate} data-testid={`nav-item-${id}`}
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 nv-scroll">
+        {NAV.map(({ to, label, icon: Icon, id, group }, i) => (
+          <React.Fragment key={to}>
+          {(i === 0 || NAV[i - 1].group !== group) && <p className="px-3 pb-1 pt-4 font-data text-[10px] uppercase tracking-[0.2em] text-slate-600">{group}</p>}
+          <NavLink to={to} end={to === "/"} onClick={onNavigate} data-testid={`nav-item-${id}`}
             className={({ isActive }) => `flex items-center gap-3 rounded-r-md border-l-2 px-3 py-2.5 text-sm transition-colors ${isActive ? "border-cyan-400 bg-cyan-500/10 font-medium text-cyan-200" : "border-transparent text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"}`}>
             <Icon className="h-4 w-4" /> {label}
           </NavLink>
+          </React.Fragment>
         ))}
       </nav>
       <div className="m-4 rounded-md border border-[#1E2C4F] bg-[#0B132B] p-3 font-data text-[10px] uppercase leading-relaxed tracking-wider text-slate-500">
-        Offline historical mode<br />No live satellite feed
+        Historical datasets and live NTRIP data are kept separate
       </div>
     </div>
   );
@@ -100,7 +107,7 @@ export default function Layout() {
           </div>
         </header>
         <main className="nv-grid-bg flex-1 px-4 py-8 sm:px-8 lg:px-10" data-testid="main-content">
-          <div className="mx-auto max-w-[1400px]"><Outlet /></div>
+          <div className="mx-auto max-w-[1400px] nv-page" key={location.pathname}><Outlet /></div>
         </main>
       </div>
     </div>

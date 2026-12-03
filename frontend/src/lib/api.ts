@@ -30,6 +30,8 @@ export function useApi() {
       get: (p: string) => req(p).then((r) => r.json()),
       post: (p: string, body: unknown) =>
         req(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()),
+      put: (p: string, body: unknown) =>
+        req(p, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()),
       del: (p: string) => req(p, { method: "DELETE" }).then((r) => r.json()),
       upload: (p: string, form: FormData) => req(p, { method: "POST", body: form }).then((r) => r.json()),
       download: async (p: string, fallback: string) => {

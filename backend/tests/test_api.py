@@ -3,6 +3,7 @@ Run: cd /app/backend && python3 tests/test_api.py"""
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 
 import requests
@@ -22,7 +23,7 @@ def bapi(path, body, method="POST"):
 
 
 def token_for(email):
-    found = bapi(f"/users?email_address={email}", None, "GET")
+    found = bapi("/users?email_address=" + urllib.parse.quote(email), None, "GET")  # '+' must be URL-encoded
     user = found[0] if found else bapi("/users", {"email_address": [email], "password": "NavAI-test-12345!", "skip_password_checks": True})
     session = bapi("/sessions", {"user_id": user["id"]})
     return bapi(f"/sessions/{session['id']}/tokens", {"expires_in_seconds": 1800})["jwt"]
@@ -70,7 +71,7 @@ def main():
             a, p, b = (np.array([e[k] for e in ev]) for k in ("actual", "predicted", "baseline"))
             mae, rmse = float(np.mean(np.abs(a - p))), float(np.sqrt(np.mean((a - p) ** 2)))
             r2 = 1 - float(np.sum((a - p) ** 2) / np.sum((a - a.mean()) ** 2))
-            check(f"Train RF GEO {param} + metrics recomputed", abs(mae - m["metrics"]["random_forest"]["mae"]) < 1e-9 and abs(rmse - m["metrics"]["random_forest"]["rmse"]) < 1e-9 and abs(r2 - m["metrics"]["random_forest"]["r2"]) < 1e-9,
+            check(f"Train RF GEO {param} + metrics recomputed", abs(mae - m["metrics"]["model"]["mae"]) < 1e-9 and abs(rmse - m["metrics"]["model"]["rmse"]) < 1e-9 and abs(r2 - m["metrics"]["model"]["r2"]) < 1e-9,
                   f"RF RMSE {rmse:.4f} vs baseline {m['metrics']['baseline']['rmse']:.4f} → {'better' if m['rf_better_than_baseline'] else 'WORSE'}")
             check(f"Baseline = persistence GEO {param}", abs(float(np.sqrt(np.mean((a - b) ** 2))) - m["metrics"]["baseline"]["rmse"]) < 1e-9)
             check(f"Chronological split GEO {param}", m["split"]["train"]["end"] < m["split"]["validation"]["start"] <= m["split"]["validation"]["end"] < m["split"]["test"]["start"])
@@ -78,7 +79,23 @@ def main():
             check(f"Forecast from saved joblib GEO {param}", f.status_code == 201 and len(f.json()["rows"]) == 6 and f.json()["rows"][0]["date"] > m["history"][-1]["date"])
         else:
             check(f"Train RF GEO {param}", False, r.text[:200])
+    for mt, lags in (("lstm", 12), ("patchtst", 16)):
+        r = requests.post(BASE + "/models/train", headers=h, json={"dataset_id": geo, "parameter": "clock", "model": mt, "lags": lags}, timeout=180)
+        ok = r.status_code == 201
+        check(f"Train {mt} GEO clock", ok and r.json()["model_type"] == mt and r.json()["hyperparameters"]["epochs_run"] > 0,
+              (f"RMSE {r.json()['metrics']['model']['rmse']:.4f} vs baseline {r.json()['metrics']['baseline']['rmse']:.4f}, epochs {r.json()['hyperparameters']['epochs_run']}" if ok else r.text[:200]))
+        if ok:
+            f = requests.post(f"{BASE}/models/{r.json()['id']}/forecast", headers=h, json={"horizon": 4})
+            check(f"Forecast from saved {mt}", f.status_code == 201 and len(f.json()["rows"]) == 4)
+            listed = requests.get(f"{BASE}/models?dataset_id={geo}", headers=h).json()
+            check(f"{mt} model visible to Evaluation", any(m["id"] == r.json()["id"] for m in listed))
+    short = requests.post(BASE + "/models/train", headers=h, json={"dataset_id": geo, "parameter": "clock", "model": "patchtst", "lags": 4})
+    check("PatchTST rejects lags < 8 with explanation", short.status_code == 422 and "PatchTST" in short.json()["detail"])
+    pdf = requests.get(BASE + "/reports/consolidated.pdf", headers=h)
+    check("Consolidated PDF", pdf.status_code == 200 and pdf.content[:4] == b"%PDF")
     meo = ids.get("DATA_MEO_Train2.csv")
+    cmp_ = requests.get(f"{BASE}/compare?geo={geo}&meo={meo}", headers=h)
+    check("GEO vs MEO comparison", cmp_.status_code == 200 and "clock" in cmp_.json()["common_parameters"])
     r = requests.post(BASE + "/models/train", headers=h, json={"dataset_id": meo, "parameter": "clock", "lags": 6})
     check("Train RF MEO clock", r.status_code == 201)
     if r.status_code == 201:

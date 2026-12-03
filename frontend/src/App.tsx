@@ -15,6 +15,10 @@ import Predictions from "@/pages/Predictions";
 import Evaluation from "@/pages/Evaluation";
 import Reports from "@/pages/Reports";
 import About from "@/pages/About";
+import Compare from "@/pages/Compare";
+import Ntrip from "@/pages/Ntrip";
+import GnssMonitor from "@/pages/GnssMonitor";
+import Learn from "@/pages/Learn";
 
 const Show = ClerkShow as any;
 
@@ -46,6 +50,10 @@ export default function App() {
               <Route path="/evaluation" element={<Evaluation />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/about" element={<About />} />
+              <Route path="/compare" element={<Compare />} />
+              <Route path="/ntrip" element={<Ntrip />} />
+              <Route path="/gnss" element={<GnssMonitor />} />
+              <Route path="/learn" element={<Learn />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

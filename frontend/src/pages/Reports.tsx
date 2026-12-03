@@ -47,6 +47,8 @@ export default function Reports() {
       <ErrorNote message={error} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Panel title="Dataset & analysis" testId="reports-dataset">
+          <DownloadRow id="consolidated-report" title="Consolidated GEO + MEO report (PDF)" desc="All datasets: statistics side by side and every model's test metrics" icon={FileText}
+            path="/reports/consolidated.pdf" file="navai_consolidated.pdf" />
           <DownloadRow id="pdf-report" title="Full PDF report" desc="Summary, clock & ephemeris statistics with charts, model metrics and forecasts" icon={FileText}
             path={`/reports/${selected.id}/report.pdf`} file="navai_report.pdf" />
           <DownloadRow id="dataset-summary" title="Dataset analysis summary (CSV)" desc="Validation counts, column mapping, statistics and warnings" path={`/reports/${selected.id}/summary.csv`} file="summary.csv" />
@@ -55,9 +57,9 @@ export default function Reports() {
           <DownloadRow id="original-file" title="Original uploaded file" desc="Byte-for-byte copy of the uploaded CSV" path={`/datasets/${selected.id}/original`} file={selected.name} />
         </Panel>
         <Panel title="Models & predictions" testId="reports-models">
-          <DownloadRow id="metrics" title="Model evaluation metrics (CSV)" desc={`MAE, RMSE, R² for RF and baseline · ${models.length} model(s)`} path={`/reports/metrics.csv?dataset_id=${selected.id}`} file="metrics.csv" disabled={!models.length} />
+          <DownloadRow id="metrics" title="Model evaluation metrics (CSV)" desc={`MAE, RMSE, R² for each model and the baseline · ${models.length} model(s)`} path={`/reports/metrics.csv?dataset_id=${selected.id}`} file="metrics.csv" disabled={!models.length} />
           {models.map((m) => (
-            <DownloadRow key={m.id} id={`evaluation-${m.id}`} title={`Test predictions · ${LABELS[m.parameter]}`} desc={`Trained ${dt(m.trained_at, true)} · actual vs RF vs baseline`}
+            <DownloadRow key={m.id} id={`evaluation-${m.id}`} title={`Test predictions · ${LABELS[m.parameter]} · ${(m.model_name || "Random Forest").split(" (")[0]}`} desc={`Trained ${dt(m.trained_at, true)} · actual vs RF vs baseline`}
               path={`/reports/models/${m.id}/evaluation.csv`} file="evaluation.csv" />
           ))}
           {preds.map((f) => (
@@ -66,6 +68,7 @@ export default function Reports() {
           ))}
           {!models.length && <p className="pt-3 text-sm text-slate-500">Train a model to unlock evaluation and prediction downloads.</p>}
           <div className="pt-3"><Pill tone="amber">forecast files are model-generated</Pill></div>
+          <p className="pt-2 text-xs text-slate-500">Charts: every time-series chart has an “SVG” button to download it as an image.</p>
         </Panel>
       </div>
     </div>
