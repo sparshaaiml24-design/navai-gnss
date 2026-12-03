@@ -4,7 +4,7 @@ import collections
 import time
 from datetime import datetime, timezone
 
-from gnss import rtcm
+from gnss import orbit, rtcm
 from gnss.sourcetable import request_bytes
 
 MAX_RECONNECTS = 5
@@ -51,6 +51,8 @@ class NtripSession:
         self.messages = {}
         self.satellites = {}
         self.station = None
+        self.ephemerides = {}
+        self.corrected_count = 0
         self.latest_epoch = None
         self.ssr = {"orbit_available": False, "clock_available": False, "messages": 0, "last_at": None, "systems": []}
         self.parser = rtcm.FrameParser()
@@ -195,7 +197,12 @@ class NtripSession:
         if record["number"] in (1005, 1006) and info:
             self.station = {**info, "at": at}
         elif cat == "ephemeris" and info.get("satellite"):
-            self._sat(info["satellite"], info["system"]).update(ephemeris_at=at, ephemeris_msg=record["identity"])
+            sat = self._sat(info["satellite"], info["system"])
+            sat.update(ephemeris_at=at, ephemeris_msg=record["identity"])
+            eph = orbit.ephemeris_from_fields(info["system"], info.get("params") or {})
+            if eph:
+                self.ephemerides[info["satellite"]] = eph
+                sat["ephemeris_iod"] = eph["iod"]
         elif cat == "observation" and info.get("satellites"):
             for sat in info["satellites"]:
                 self._sat(sat, info["system"]).update(observed_at=at)
@@ -213,8 +220,31 @@ class NtripSession:
                     self.ssr["clock_available"] = True
                     sat["ssr_clock"] = {k: row.get(k) for k in ("c0", "c1", "c2")} | {"at": at, "message": record["identity"]}
                 sat["ssr_epoch"] = info.get("epoch")
+                corr = self._correct(row, info, sat, at)
+                if corr:
+                    row["corrected"] = corr
             if self.on_ssr:
                 asyncio.create_task(self.on_ssr(self, record))
+
+    def _correct(self, row, info, sat, at):
+        """Apply SSR orbit (and clock) to the matching broadcast ephemeris; only when IODs match."""
+        eph = self.ephemerides.get(row["satellite"])
+        epoch = (info.get("epoch") or {}).get("value")
+        orb = sat.get("ssr_orbit")
+        if not eph or epoch is None or not orb or orb.get("radial") is None:
+            return None
+        if row.get("iod") is not None and row["iod"] != eph["iod"]:
+            sat["corrected_status"] = f"IOD mismatch (SSR {row['iod']} vs ephemeris {eph['iod']})"
+            return None
+        clock = sat.get("ssr_clock") or {}
+        try:
+            out = orbit.apply_ssr(eph, float(epoch), orb["radial"], orb.get("along") or 0.0, orb.get("cross") or 0.0, clock.get("c0"))
+        except (ValueError, ZeroDivisionError):
+            return None
+        out.update(epoch_tow_s=float(epoch), iod=eph["iod"], at=at)
+        sat["corrected"], sat["corrected_status"] = out, "corrected"
+        self.corrected_count += 1
+        return out
 
     def snapshot(self):
         t = time.monotonic()
@@ -230,7 +260,7 @@ class NtripSession:
             "frames_valid": self.parser.valid, "crc_failures": self.parser.crc_failures, "discarded_bytes": self.parser.discarded,
             "frames_decoded": self.decoded, "frames_undecoded": self.undecoded, "reconnects": self.reconnects,
             "messages": sorted(self.messages.values(), key=lambda m: m["number"]), "categories": dict(cats),
-            "station": self.station, "latest_epoch": self.latest_epoch, "ssr": self.ssr,
+            "station": self.station, "latest_epoch": self.latest_epoch, "ssr": self.ssr | {"corrected_positions": self.corrected_count, "ephemerides": len(self.ephemerides)},
             "satellites": sorted(self.satellites.values(), key=lambda s: s["satellite"]),
             "recent": list(self.recent), "log": list(self.log),
         }

@@ -147,6 +147,19 @@ def train(dataset, parameter, lags=6, time_features=True, n_estimators=200, mode
     return result, buffer.getvalue()
 
 
+def error_bands(evaluation, rows):
+    """Empirical intervals from held-out one-step test residuals (actual − predicted), widened by √k for step k."""
+    res = np.asarray([e["actual"] - e["predicted"] for e in evaluation], float)
+    q = {str(p): float(np.quantile(res, p)) for p in (0.025, 0.1, 0.9, 0.975)}
+    for r in rows:
+        w = float(np.sqrt(r["step"]))
+        r.update(lower95=r["predicted"] + q["0.025"] * w, upper95=r["predicted"] + q["0.975"] * w,
+                 lower80=r["predicted"] + q["0.1"] * w, upper80=r["predicted"] + q["0.9"] * w)
+    return {"method": "Empirical quantiles of one-step test residuals (actual − predicted); step k widened by √k (assumes roughly independent step errors)",
+            "residuals_n": int(len(res)), "residual_quantiles": q, "residual_rmse": float(np.sqrt((res ** 2).mean())),
+            "caution": "Only {} test residuals: interval coverage is approximate, especially for the 95% band.".format(len(res)) if len(res) < 50 else None}
+
+
 def load_artifact(blob: bytes):
     return joblib.load(io.BytesIO(blob))
 

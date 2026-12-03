@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Clock3, Mic, RefreshCw } from "lucide-react";
+import { CheckCircle2, Circle, Clock3, FileDown, Mic, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { useApi } from "@/lib/api";
 import { ErrorNote, PageHeader, Panel, Pill, btn } from "@/components/navai/ui";
 
@@ -44,6 +45,7 @@ export default function Demo() {
         description="A presenter script from upload to live decoding. Ticks come from real backend state (your datasets, models, sources and sessions), not from clicking the steps."
         actions={<>
           <button className={btn.ghost} onClick={() => setNotes((n) => !n)} data-testid="demo-toggle-notes"><Mic className="h-3 w-3" /> {notes ? "Hide" : "Show"} speaker notes</button>
+          <button className={btn.primary} onClick={() => api.download("/reports/demo-handout.pdf", "navai_demo_handout.pdf").then(() => toast.success("Handout downloaded")).catch((e) => toast.error(e.message))} data-testid="demo-handout-btn"><FileDown className="h-4 w-4" /> Examiner handout (PDF)</button>
           <button className={btn.ghost} onClick={load} data-testid="demo-refresh"><RefreshCw className="h-3 w-3" /> Refresh</button>
         </>} />
       <ErrorNote message={error} />

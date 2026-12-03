@@ -48,6 +48,11 @@ export default function LiveVsHistory() {
                 { key: "orbit_3d_m", name: "SSR orbit correction |R,A,C|", color: COLORS.orbit, dots: true },
                 { key: "clock_c0_m", name: "SSR clock correction C0", color: COLORS.clock, dots: true },
               ]} />
+              {series.corrected_points > 0 ? (
+                <div className="mt-4"><p className="mb-1 text-xs text-slate-400">SSR-corrected ECEF position of {sat} (broadcast ephemeris − SSR δ, matching IOD)</p>
+                  <TimeChart data={series.points.filter((p: any) => p.corrected_x_km !== undefined)} unit="km" height={220} testId="ssr-corrected-position-chart" lines={[
+                    { key: "corrected_x_km", name: "X", color: COLORS.x, dots: true }, { key: "corrected_y_km", name: "Y", color: COLORS.y, dots: true }, { key: "corrected_z_km", name: "Z", color: COLORS.z, dots: true }]} /></div>
+              ) : <p className="mt-2 text-xs text-amber-300" data-testid="ssr-corrected-waiting">Corrected positions need a broadcast ephemeris (1019/1045/1046) for this satellite with the same IOD as the SSR message — e.g. BKG BCEP00BKG0 plus an SSR stream.</p>}
               <p className="mt-2 text-xs text-slate-500">{live.units}. Received {dt(live.first, true)} → {dt(live.last, true)} from {live.mountpoints.join(", ")}.</p>
             </>
           ) : (

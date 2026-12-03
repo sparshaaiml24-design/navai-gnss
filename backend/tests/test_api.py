@@ -108,6 +108,13 @@ def main():
     g05 = next((s for s in series["satellites"] if s["satellite"] == "G05"), None)
     check("SSR series mm→m and 3D magnitude", g05 and abs(g05["points"][0]["orbit_3d_m"] - 0.5) < 1e-9 and abs(g05["points"][0]["clock_c0_m"] + 1.2) < 1e-9)
     coll.delete_many({"user_id": uid, "mountpoint": "TEST_FIXTURE"})
+    any_model = requests.get(f"{BASE}/models?dataset_id={geo}", headers=h).json()[0]
+    fc = requests.post(f"{BASE}/models/{any_model['id']}/forecast", headers=h, json={"horizon": 4}).json()
+    r1, r4 = fc["rows"][0], fc["rows"][3]
+    check("Forecast error bands from test residuals widen with horizon", fc["uncertainty"]["residuals_n"] == any_model["split"]["test"]["observations"]
+          and r1["lower95"] <= r1["lower80"] <= r1["predicted"] <= r1["upper80"] <= r1["upper95"] and (r4["upper95"] - r4["lower95"]) > (r1["upper95"] - r1["lower95"]))
+    ho = requests.get(f"{BASE}/reports/demo-handout.pdf", headers=h)
+    check("Demo handout is a one-page PDF", ho.status_code == 200 and ho.content[:4] == b"%PDF" and b"/Count 1" in ho.content)
     meo = ids.get("DATA_MEO_Train2.csv")
     cmp_ = requests.get(f"{BASE}/compare?geo={geo}&meo={meo}", headers=h)
     check("GEO vs MEO comparison", cmp_.status_code == 200 and "clock" in cmp_.json()["common_parameters"])

@@ -222,9 +222,11 @@ async def forecast(model_id: str, body: ForecastIn, user: dict = Depends(require
         raise HTTPException(409, "Saved model file is missing; retrain the model.")
     artifact = await run_in_threadpool(ml.load_artifact, bytes(art["blob"]))
     rows = await run_in_threadpool(ml.forecast, artifact, body.horizon)
+    evaluation = (await db.models.find_one({"id": model_id}, {"_id": 0, "evaluation": 1}))["evaluation"]
+    bands = ml.error_bands(evaluation, rows)
     pred = dict(id=uuid.uuid4().hex, user_id=user["user_id"], model_id=model_id, dataset_id=m["dataset_id"], dataset_name=m["dataset_name"],
                 orbit_type=m["orbit_type"], parameter=m["parameter"], parameter_label=LABELS[m["parameter"]], unit=m["unit"],
-                horizon=body.horizon, step_seconds=artifact["step"], generated_at=now(), rows=rows,
+                horizon=body.horizon, step_seconds=artifact["step"], generated_at=now(), rows=rows, uncertainty=bands,
                 reference_test_rmse=m["metrics"]["model"]["rmse"], model_type=m.get("model_type", "random_forest"), model_name=m.get("model_name"), loaded_from="joblib artifact (no retraining)",
                 label="Model-generated forecast — not a live satellite measurement")
     await db.predictions.insert_one(dict(pred))
@@ -536,16 +538,39 @@ async def gnss_ssr_series(limit: int = Query(3000, ge=1, le=10000), user: dict =
                 point.update(radial_m=r / 1000, along_m=a / 1000, cross_m=c / 1000, orbit_3d_m=(r * r + a * a + c * c) ** 0.5 / 1000)
             if "c0" in row:
                 point["clock_c0_m"] = row["c0"] / 1000
+            if row.get("corrected"):
+                c = row["corrected"]
+                point.update(ssr_applied_3d_m=c["correction_3d_m"], corrected_x_km=c["corrected_ecef_m"][0] / 1000,
+                             corrected_y_km=c["corrected_ecef_m"][1] / 1000, corrected_z_km=c["corrected_ecef_m"][2] / 1000, iod=c["iod"])
     out = []
     for sat, points in sorted(series.items()):
         rows = list(points.values())
         orbit = [p["orbit_3d_m"] for p in rows if "orbit_3d_m" in p]
         clock = [p["clock_c0_m"] for p in rows if "clock_c0_m" in p]
-        out.append({"satellite": sat, "points": rows, "n": len(rows),
+        out.append({"satellite": sat, "points": rows, "n": len(rows), "corrected_points": sum("corrected_x_km" in p for p in rows),
                     "orbit_3d_mean_m": sum(orbit) / len(orbit) if orbit else None, "clock_c0_mean_abs_m": sum(abs(v) for v in clock) / len(clock) if clock else None})
     return {"records": len(docs), "satellites": out, "first": docs[0]["received_at"] if docs else None, "last": docs[-1]["received_at"] if docs else None,
             "mountpoints": sorted({d.get("mountpoint") or "" for d in docs}),
             "units": "metres (RTCM SSR deltas are transmitted in mm; divided by 1000)"}
+
+
+@api.get("/reports/demo-handout.pdf")
+async def demo_handout(user: dict = Depends(require_user)):
+    status = await demo_status(user)
+    uid = user["user_id"]
+    datasets = await db.datasets.find({"user_id": uid}, NO_ID).sort("uploaded_at", -1).to_list(20)
+    models = await db.models.find({"user_id": uid, "test_block_id": {"$exists": True}}, LIGHT_MODEL).sort("trained_at", -1).to_list(200)
+    fair = []
+    if models:
+        key = (models[0]["dataset_id"], models[0]["parameter"], models[0]["test_block_id"])
+        latest = {}
+        for m in models:
+            if (m["dataset_id"], m["parameter"], m["test_block_id"]) == key:
+                latest.setdefault(m.get("model_type", "random_forest"), m)
+        fair = list(latest.values())
+    session = await db.gnss_sessions.find_one({"user_id": uid, "frames_valid": {"$gt": 0}}, NO_ID, sort=[("started_at", -1)])
+    pdf = await run_in_threadpool(reports.demo_handout, status, datasets, fair, session)
+    return download(pdf, "navai_demo_handout.pdf", "application/pdf")
 
 
 @api.get("/demo/status")

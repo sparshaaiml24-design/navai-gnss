@@ -49,6 +49,8 @@ export default function Reports() {
         <Panel title="Dataset & analysis" testId="reports-dataset">
           <DownloadRow id="consolidated-report" title="Consolidated GEO + MEO report (PDF)" desc="All datasets: statistics side by side and every model's test metrics" icon={FileText}
             path="/reports/consolidated.pdf" file="navai_consolidated.pdf" />
+          <DownloadRow id="demo-handout" title="Examiner demo handout (PDF, 1 page)" desc="Demo script with your latest real dataset, fair-comparison and live NTRIP metrics" icon={FileText}
+            path="/reports/demo-handout.pdf" file="navai_demo_handout.pdf" />
           <DownloadRow id="pdf-report" title="Full PDF report" desc="Summary, clock & ephemeris statistics with charts, model metrics and forecasts" icon={FileText}
             path={`/reports/${selected.id}/report.pdf`} file="navai_report.pdf" />
           <DownloadRow id="dataset-summary" title="Dataset analysis summary (CSV)" desc="Validation counts, column mapping, statistics and warnings" path={`/reports/${selected.id}/summary.csv`} file="summary.csv" />

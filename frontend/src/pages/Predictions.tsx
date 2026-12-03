@@ -87,7 +87,7 @@ export default function Predictions() {
     const rows = hist.map((h: any) => ({ ...h, test_pred: evalMap[h.date] ?? null }));
     if (forecast) {
       if (rows.length) rows[rows.length - 1].forecast = rows[rows.length - 1].actual;
-      forecast.rows.forEach((r: any) => rows.push({ date: r.date, forecast: r.predicted }));
+      forecast.rows.forEach((r: any) => rows.push({ date: r.date, forecast: r.predicted, lower95: r.lower95, upper95: r.upper95, lower80: r.lower80, upper80: r.upper80 }));
     }
     return rows;
   }, [model, forecast]);
@@ -192,7 +192,17 @@ export default function Predictions() {
                 { key: "actual", name: "Observed", color: COLORS.actual },
                 { key: "test_pred", name: "Model test prediction", color: "#818CF8", dots: true, width: 1.2 },
                 { key: "forecast", name: "Forecast (model-generated)", color: COLORS.forecast, dashed: true, dots: true, width: 2 },
+                ...(forecast?.uncertainty ? [
+                  { key: "upper80", name: "80% band", color: "#FBBF24", dashed: true, width: 1 }, { key: "lower80", name: "80% band (low)", color: "#FBBF24", dashed: true, width: 1 },
+                  { key: "upper95", name: "95% band", color: "#78350F", dashed: true, width: 1 }, { key: "lower95", name: "95% band (low)", color: "#78350F", dashed: true, width: 1 },
+                ] : []),
               ]} />
+              {forecast?.uncertainty && (
+                <p className="mt-2 text-xs leading-relaxed text-slate-400" data-testid="forecast-uncertainty-note">
+                  Error bands: {forecast.uncertainty.method}. Based on {forecast.uncertainty.residuals_n} held-out test residuals (RMSE {num(forecast.uncertainty.residual_rmse)} {model.unit}).
+                  {forecast.uncertainty.caution && <span className="text-amber-300"> {forecast.uncertainty.caution}</span>}
+                </p>
+              )}
             </Panel>
             <Panel title="Predicted values" testId="forecast-values-panel"
               actions={forecast && <button className={btn.ghost} onClick={() => api.download(`/reports/predictions/${forecast.id}.csv`, "forecast.csv").catch((e) => toast.error(e.message))} data-testid="forecast-download-btn"><Download className="h-3 w-3" /> CSV</button>}>
@@ -200,8 +210,9 @@ export default function Predictions() {
                 <div className="max-h-[320px] overflow-auto nv-scroll">
                   <p className="mb-2 flex items-center gap-1 text-xs text-amber-300"><Sparkles className="h-3 w-3" /> generated {dt(forecast.generated_at, true)} · loaded from {forecast.loaded_from}</p>
                   <table className="nv-table" data-testid="forecast-table">
-                    <thead><tr><th>Step</th><th>Timestamp (UTC)</th><th>Predicted ({forecast.unit || "?"})</th></tr></thead>
-                    <tbody>{forecast.rows.map((r: any) => <tr key={r.step}><td>{r.step}</td><td>{dt(r.date, true)}</td><td>{num(r.predicted, 6)}</td></tr>)}</tbody>
+                    <thead><tr><th>Step</th><th>Timestamp (UTC)</th><th>Predicted ({forecast.unit || "?"})</th><th>80% interval</th><th>95% interval</th></tr></thead>
+                    <tbody>{forecast.rows.map((r: any) => <tr key={r.step}><td>{r.step}</td><td>{dt(r.date)}</td><td>{num(r.predicted, 4)}</td>
+                      <td>{r.lower80 !== undefined ? `${num(r.lower80, 3)} … ${num(r.upper80, 3)}` : "—"}</td><td>{r.lower95 !== undefined ? `${num(r.lower95, 3)} … ${num(r.upper95, 3)}` : "—"}</td></tr>)}</tbody>
                   </table>
                 </div>
               ) : <p className="text-sm text-slate-500" data-testid="no-forecast">No forecast generated for this model yet.</p>}

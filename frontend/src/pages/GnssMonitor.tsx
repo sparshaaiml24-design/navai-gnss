@@ -16,10 +16,12 @@ function SsrTable({ sats }: any) {
   if (!rows.length) return <p className="text-sm text-slate-500" data-testid="ssr-none">No SSR orbit or clock corrections have been extracted from this stream. Values appear here only after valid SSR messages (1057–1068, 1240–1263, 4076) are decoded.</p>;
   return (
     <div className="max-h-80 overflow-auto nv-scroll"><table className="nv-table" data-testid="ssr-table">
-      <thead><tr><th>Sat</th><th>Radial (mm)</th><th>Along (mm)</th><th>Cross (mm)</th><th>Clock C0 (mm)</th><th>C1 (mm/s)</th><th>C2 (mm/s²)</th><th>Msg</th><th>SSR epoch</th></tr></thead>
+      <thead><tr><th>Sat</th><th>Radial (mm)</th><th>Along (mm)</th><th>Cross (mm)</th><th>Clock C0 (mm)</th><th>C1 (mm/s)</th><th>C2 (mm/s²)</th><th>Msg</th><th>SSR epoch</th><th>Applied to broadcast orbit</th></tr></thead>
       <tbody>{rows.map((s: any) => (
         <tr key={s.satellite}><td className="text-slate-100">{s.satellite}</td><td>{num(s.ssr_orbit?.radial, 1)}</td><td>{num(s.ssr_orbit?.along, 1)}</td><td>{num(s.ssr_orbit?.cross, 1)}</td>
-          <td>{num(s.ssr_clock?.c0, 1)}</td><td>{num(s.ssr_clock?.c1, 3)}</td><td>{num(s.ssr_clock?.c2, 5)}</td><td>{s.ssr_orbit?.message || s.ssr_clock?.message}</td><td>{s.ssr_epoch?.value ?? "—"}</td></tr>
+          <td>{num(s.ssr_clock?.c0, 1)}</td><td>{num(s.ssr_clock?.c1, 3)}</td><td>{num(s.ssr_clock?.c2, 5)}</td><td>{s.ssr_orbit?.message || s.ssr_clock?.message}</td><td>{s.ssr_epoch?.value ?? "—"}</td>
+          <td className="whitespace-normal">{s.corrected ? `|δ| ${num(s.corrected.correction_3d_m, 3)} m · ECEF ${s.corrected.corrected_ecef_m.map((v: number) => (v / 1000).toFixed(3)).join(", ")} km (IOD ${s.corrected.iod})`
+            : s.corrected_status || (s.ephemeris_iod === undefined ? "waiting for broadcast ephemeris" : "—")}</td></tr>
       ))}</tbody>
     </table></div>
   );

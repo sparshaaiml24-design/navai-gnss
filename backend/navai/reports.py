@@ -227,3 +227,61 @@ def consolidated_pdf(datasets, models):
                                       "test mean. Live NTRIP/RTCM data is not mixed into these historical results.", small)]
     doc.build(story)
     return buf.getvalue()
+
+
+DEMO_STEPS = [
+    ("Introduce the problem", "Satellite clock and orbit errors; can ML forecast them better than a naive baseline?"),
+    ("Upload GEO and MEO datasets", "Original stored unchanged; cleaned copy with date-order detection, duplicates and interval checks."),
+    ("Clock & ephemeris analysis", "Statistics, trends, 3D error = sqrt(X^2+Y^2+Z^2); GEO vs MEO comparison."),
+    ("Train RF, LSTM and PatchTST", "Backend training on a shared chronological split; train-only scaling."),
+    ("Evaluate honestly", "MAE / RMSE / R^2 on one shared test block vs persistence baseline."),
+    ("Forecast from saved model", "Joblib model reloaded; empirical error bands from test residuals."),
+    ("Browse caster sourcetable", "BKG IGS Products (SSR, credentials pending) and RTK2go (public observations)."),
+    ("Live RTCM decoding", "CRC-24Q validated frames, decoded message types, satellites; SSR shown only when received."),
+    ("Reports & future scope", "Consolidated PDF; continuous real-time prediction is future work."),
+]
+
+
+def demo_handout(status, datasets, fair, session):
+    """One-page examiner handout: demo script plus the latest real metrics."""
+    styles = getSampleStyleSheet()
+    small = styles["BodyText"].clone("h_small", fontSize=7.5, leading=9.2)
+    h2 = styles["Heading3"].clone("h_h2", fontSize=10, spaceBefore=4, spaceAfter=2)
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=11 * mm, bottomMargin=10 * mm, title="NavAI demo handout")
+    story = [Paragraph("NavAI – Satellite Intelligence · Demo Handout", styles["Title"].clone("h_t", fontSize=15, spaceAfter=2)),
+             Paragraph(f"Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} from the presenter's live application data. "
+                       "Historical CSV results and live NTRIP results are separate.", small),
+             Paragraph("Demo script (~8.5 min)", h2)]
+    story.append(_table([["#", "Step", "What is shown"]] + [[i + 1, t, Paragraph(d, small)] for i, (t, d) in enumerate(DEMO_STEPS)], [8 * mm, 45 * mm, 129 * mm]))
+    story.append(Paragraph("Datasets", h2))
+    story.append(_table([["Dataset", "Orbit", "Valid obs.", "Span (UTC)", "Duplicates removed"]] +
+                        [[d["name"][:38], d["meta"]["orbit_type"], d["meta"]["valid_rows"], f"{d['meta']['start'][:16]} → {d['meta']['end'][:16]}", d["meta"]["exact_duplicates"]] for d in datasets[:5]]
+                        if datasets else [["No datasets uploaded yet"]]))
+    story.append(Paragraph("Latest fair model comparison (shared test block)", h2))
+    if fair:
+        m0 = fair[0]
+        story.append(Paragraph(f"{m0['dataset_name']} ({m0['orbit_type']}) · target {LABELS[m0['parameter']]} ({m0['unit'] or 'unknown'}) · test block "
+                               f"{m0['split']['test']['observations']} obs from {m0['split']['test']['start'][:16]} · train {m0['split']['train']['observations']} obs", small))
+        rows = [["Model", "Lags", "MAE", "RMSE", "R²", "Beats persistence?"]]
+        rows += [[m["model_name"].split(" (")[0], m["lags"], fmt(m["metrics"]["model"]["mae"], 4), fmt(m["metrics"]["model"]["rmse"], 4),
+                  fmt(m["metrics"]["model"]["r2"], 3), "yes" if m["rf_better_than_baseline"] else "no"] for m in fair]
+        b = m0["metrics"]["baseline"]
+        rows.append(["Persistence baseline", "—", fmt(b["mae"], 4), fmt(b["rmse"], 4), fmt(b["r2"], 3), "—"])
+        story.append(_table(rows))
+    else:
+        story.append(Paragraph("No models trained on the shared split yet.", small))
+    story.append(Paragraph("Latest live NTRIP session", h2))
+    if session:
+        src = session.get("source") or {}
+        msgs = ", ".join(sorted({m["identity"] for m in session.get("messages", [])}))
+        story.append(_table([["Caster / mountpoint", "Bytes", "Valid frames", "CRC failures", "Decoded", "SSR orbit / clock"],
+                             [f"{src.get('host')}/{src.get('mountpoint')}", session["bytes_received"], session["frames_valid"], session["crc_failures"],
+                              session["frames_decoded"], f"{'yes' if session['ssr'].get('orbit_available') else 'no'} / {'yes' if session['ssr'].get('clock_available') else 'no'}"]]))
+        story.append(Paragraph(f"Message types decoded: {msgs or '—'} · session {session['started_at'][:16]} UTC", small))
+    else:
+        story.append(Paragraph("No live session with valid frames recorded yet.", small))
+    story.append(Paragraph(f"Stored SSR messages: {status['ssr_records']}. Limitations: small datasets give few test points; PatchTST is a compact adaptation; "
+                           "live SSR needs BKG/IGS credentials; continuous real-time prediction is future scope.", small))
+    doc.build(story)
+    return buf.getvalue()

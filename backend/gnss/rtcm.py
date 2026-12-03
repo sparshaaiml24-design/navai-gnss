@@ -162,11 +162,14 @@ def extract_ssr(num, identity, msg):
               "cross": pick("Delta Cross-Track", "Delta Orbit Cross-Track"), "c0": pick("Delta Clock C0"),
               "c1": pick("Delta Clock C1"), "c2": pick("Delta Clock C2")}
     sat_field = next((f for f in group if f in SAT_ID_FIELDS), None)
+    iod_field = next((f for f, d in group.items() if isinstance(d, str) and "IOD" in d.upper()), None)
     epoch = _epoch(msg, defn)
     sats = []
     i = 1
     while sat_field and hasattr(msg, f"{sat_field}_{i:02d}"):
         row = {"satellite": f"{PREFIX[system]}{int(getattr(msg, f'{sat_field}_{i:02d}')):02d}"}
+        if iod_field and hasattr(msg, f"{iod_field}_{i:02d}"):
+            row["iod"] = int(getattr(msg, f"{iod_field}_{i:02d}"))
         for key, field in fields.items():
             if field and hasattr(msg, f"{field}_{i:02d}"):
                 row[key] = float(getattr(msg, f"{field}_{i:02d}"))
@@ -203,7 +206,8 @@ def decode(frame: bytes):
     elif num in EPHEMERIS:
         system, field, prefix = EPHEMERIS[num]
         if hasattr(msg, field):
-            info = {"system": system, "satellite": f"{prefix}{int(getattr(msg, field)):02d}"}
+            info = {"system": system, "satellite": f"{prefix}{int(getattr(msg, field)):02d}",
+                    "params": {k: getattr(msg, k) for k in (defn or {}) if isinstance(k, str) and hasattr(msg, k)}}
     elif num // 10 in MSM_SYSTEMS and 1071 <= num <= 1137:
         system = MSM_SYSTEMS[num // 10]
         sats = []

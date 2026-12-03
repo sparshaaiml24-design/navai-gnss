@@ -29,11 +29,11 @@ def frame(payload: bytes):
     return head + rtcm.crc24q(head).to_bytes(3, "big")
 
 
-def ssr_1060(sats):
+def ssr_1060(sats, epoch=345600, iod=42):
     b = Bits()
-    b.put(1060, 12); b.put(345600, 20); b.put(2, 4); b.put(0, 1); b.put(0, 1); b.put(1, 4); b.put(256, 16); b.put(1, 4); b.put(len(sats), 6)
+    b.put(1060, 12); b.put(int(epoch), 20); b.put(2, 4); b.put(0, 1); b.put(0, 1); b.put(1, 4); b.put(256, 16); b.put(1, 4); b.put(len(sats), 6)
     for prn, radial_mm, c0_mm in sats:
-        b.put(prn, 6); b.put(42, 8)
+        b.put(prn, 6); b.put(iod, 8)
         b.put(int(radial_mm / 0.1), 22, True); b.put(int(120.0 / 0.4), 20, True); b.put(int(-80.0 / 0.4), 20, True)
         b.put(0, 21, True); b.put(0, 19, True); b.put(0, 19, True)
         b.put(int(c0_mm / 0.1), 22, True); b.put(0, 21, True); b.put(0, 27, True)
@@ -90,3 +90,60 @@ def test_sourcetable_classification():
     assert s["SSRA00BKG0"]["advertises_ssr"] and s["SSRA00BKG0"]["advertises_orbit_clock"] and not s["SSRA00BKG0"]["public"]
     assert s["BCEP00BKG0"]["advertises_ephemeris"] and not s["BCEP00BKG0"]["advertises_ssr"]
     assert s["PUB"]["public"] and s["PUB"]["advertises_observations"] and not s["PUB"]["advertises_ssr"]
+
+
+def test_broadcast_orbits_match_observed_visibility():
+    """Satellites tracked in the real MSM capture must be above the station horizon when computed from the captured 1019 ephemerides."""
+    import numpy as np
+    from gnss import orbit
+    parser = rtcm.FrameParser()
+    recs = [rtcm.decode(f)[0] for f in parser.feed(open(SAMPLE, "rb").read())]
+    st = next(r for r in recs if r["number"] == 1005)["info"]
+    station = np.array([st["ecef_x_m"], st["ecef_y_m"], st["ecef_z_m"]])
+    msm = next(r for r in recs if r["number"] == 1077)
+    t = msm["epoch"]["value"] / 1000
+    up = station / np.linalg.norm(station)
+    ephs = [r for r in recs if r["number"] == 1019]
+    assert ephs
+    for r in ephs:
+        eph = orbit.ephemeris_from_fields("GPS", r["info"]["params"])
+        pos = orbit.position(eph, t)
+        assert 25_500e3 < np.linalg.norm(pos) < 27_500e3
+        d = pos - station
+        if r["info"]["satellite"] in msm["info"]["satellites"]:
+            assert d @ up / np.linalg.norm(d) > 0
+
+
+def test_ssr_application_geometry_and_iod():
+    import numpy as np
+    from gnss import orbit
+    parser = rtcm.FrameParser()
+    eph_rec = next(rtcm.decode(f)[0] for f in parser.feed(open(SAMPLE, "rb").read()) if rtcm.message_number(f) == 1019)
+    eph = orbit.ephemeris_from_fields("GPS", eph_rec["info"]["params"])
+    out = orbit.apply_ssr(eph, eph["toe"], 1000.0, 0.0, 0.0, 300.0)
+    r = np.array(out["broadcast_ecef_m"])
+    delta = np.array(out["delta_ecef_m"])
+    assert abs(np.linalg.norm(delta) - 1.0) < 1e-6 and delta @ r / np.linalg.norm(r) < -0.99  # +radial delta moves the satellite inward
+    assert abs((out["broadcast_clock_s"] - out["corrected_clock_s"]) * orbit.C - 0.3) < 1e-6
+    [f] = rtcm.FrameParser().feed(ssr_1060([(5, 1.0, 1.0)]))
+    assert rtcm.decode(f)[0]["info"]["satellites"][0]["iod"] == 42
+
+
+def test_session_applies_ssr_to_matching_ephemeris():
+    import asyncio
+    from gnss.ntrip import NtripSession
+
+    async def run():
+        session = NtripSession({"host": "127.0.0.1", "port": 9, "mountpoint": "X", "version": 1, "auto_reconnect": False}, None, None)
+        data = open(SAMPLE, "rb").read()
+        session._ingest(data)
+        eph = session.ephemerides["G09"]
+        session._ingest(ssr_1060([(9, 500.0, 100.0), (2, 1.0, 1.0)], epoch=eph["toe"], iod=eph["iod"]))
+        g09, g02 = session.satellites["G09"], session.satellites.get("G02", {})
+        await session.stop()
+        return g09, g02, session.snapshot()
+
+    g09, g02, snap = asyncio.run(run())
+    assert g09["corrected_status"] == "corrected" and abs(g09["corrected"]["correction_3d_m"] - (0.5**2 + 0.12**2 + 0.08**2) ** 0.5) < 1e-3
+    assert "corrected" not in g02  # no broadcast ephemeris for G02 → no corrected position
+    assert snap["ssr"]["corrected_positions"] == 1 and snap["ssr"]["orbit_available"]
