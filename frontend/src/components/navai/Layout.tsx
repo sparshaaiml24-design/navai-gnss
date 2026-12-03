@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { UserButton } from "@clerk/react";
-import { BookOpen, CheckCircle2, Clock, Compass, Cpu, FileText, GitCompare, LayoutDashboard, Menu, Orbit, Radio, RadioTower, Satellite, UploadCloud, X } from "lucide-react";
+import { BookOpen, Presentation, CheckCircle2, Clock, Compass, Cpu, FileText, GitCompare, LayoutDashboard, Menu, Orbit, Radio, RadioTower, Satellite, UploadCloud, X } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import { healthUrl } from "@/lib/api";
 
@@ -17,6 +17,7 @@ export const NAV = [
   { to: "/gnss", label: "GNSS Live Monitor", icon: Radio, id: "gnss", group: "Live GNSS" },
   { to: "/reports", label: "Reports", icon: FileText, id: "reports", group: "Resources" },
   { to: "/learn", label: "Learning Guide", icon: BookOpen, id: "learn", group: "Resources" },
+  { to: "/demo", label: "Faculty Demo Mode", icon: Presentation, id: "demo", group: "Resources" },
   { to: "/about", label: "About & Future Scope", icon: Compass, id: "about", group: "Resources" },
 ];
 

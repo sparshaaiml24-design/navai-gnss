@@ -62,8 +62,10 @@ def train(dataset, parameter, lags=6, time_features=True, n_estimators=200, mode
     times = (df["date"] - pd.Timestamp(0, tz="UTC")).dt.total_seconds().to_numpy(float)
     x, y = build(values, times, lags, time_features)
     n = len(y)
-    n_train, n_val = int(round(n * 0.70)), int(round(n * 0.15))
-    n_test = n - n_train - n_val
+    # Split on observations (not windows) so every model/lag count shares the same validation and test targets.
+    n_obs = len(values)
+    n_test = n_val = int(round(n_obs * 0.15))
+    n_train = n - n_val - n_test
     if n_train < MIN_TRAIN or n_val < MIN_VAL or n_test < MIN_TEST:
         raise DataError(f"Insufficient observations for reliable chronological training: {len(values)} valid '{parameter}' observations give "
                         f"{n} lag windows (lags={lags}) → {n_train} train / {n_val} validation / {n_test} test. Required at least "
@@ -132,8 +134,9 @@ def train(dataset, parameter, lags=6, time_features=True, n_estimators=200, mode
         validation_search=validation_search, **extra,
         features=names, feature_importances=importances,
         valid_observations=int(len(values)), windows=n,
-        split=dict(train=segment(sl_tr), validation=segment(sl_va), test=segment(sl_te), method="Chronological 70% / 15% / 15% (no shuffling)"),
+        split=dict(train=segment(sl_tr), validation=segment(sl_va), test=segment(sl_te), method="Chronological split on observations: last 15% = test, previous 15% = validation, rest = training (no shuffling); test block is identical for every model and lag count"),
         metrics=dict(model=rf_m, baseline=base_m, validation_model=val_rf, validation_baseline=val_base),
+        test_block_id=f"{target_dates.iloc[n_train + n_val].isoformat()}|{n_test}",
         rf_better_than_baseline=better, rmse_skill_vs_baseline=skill, verdict=verdict,
         evaluation=evaluation, history=fit_rows, sampling_step_seconds=step,
         protocol=protocol,

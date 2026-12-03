@@ -89,7 +89,8 @@ function ModelComparison({ models, parameter, onPick }: any) {
   same.forEach((m: any) => { const k = m.model_type || "random_forest"; if (!latest[k]) latest[k] = m; });
   const rows = Object.values(latest) as any[];
   const data = rows.map((m) => ({ name: `${(m.model_name || "Random Forest").split(" (")[0]} (lags ${m.lags})`, rmse: m.metrics.model.rmse, baseline_rmse: m.metrics.baseline.rmse }));
-  const testRanges = new Set(rows.map((m) => `${m.split.test.start}|${m.split.test.observations}`));
+  const testRanges = new Set(rows.map((m) => m.test_block_id || `legacy-${m.id}`));
+  const fair = testRanges.size === 1;
   return (
     <Panel title={`Model-wise comparison · ${LABELS[parameter]}`} subtitle="Latest model of each type for this target" testId="model-comparison">
       <div className="grid gap-6 xl:grid-cols-2">
@@ -108,7 +109,8 @@ function ModelComparison({ models, parameter, onPick }: any) {
           </ResponsiveContainer>
         </div>
       </div>
-      {testRanges.size > 1 && <p className="mt-3 text-xs text-amber-300" data-testid="comparison-warning">Models used different lag counts, so their test blocks differ and each is compared with its own persistence baseline. Train with the same lag count for a strictly like-for-like comparison.</p>}
+      {fair && <p className="mt-3 text-xs text-emerald-300" data-testid="comparison-fair">✓ Fair comparison: all models were evaluated on the identical test block ({rows[0].split.test.observations} observations from {dt(rows[0].split.test.start, true)}), so they share one persistence baseline.</p>}
+      {!fair && <p className="mt-3 text-xs text-amber-300" data-testid="comparison-warning">These models were evaluated on different test blocks (some trained before the shared-split update), so each is compared with its own baseline. Use "Train all models (fair comparison)" in the ML Centre for a like-for-like comparison.</p>}
     </Panel>
   );
 }

@@ -523,6 +523,50 @@ async def gnss_ssr(limit: int = 50, user: dict = Depends(require_user)):
     return await db.gnss_ssr.find({"user_id": user["user_id"]}, NO_ID).sort("received_at", -1).to_list(min(limit, 500))
 
 
+@api.get("/gnss/ssr/series")
+async def gnss_ssr_series(limit: int = 3000, user: dict = Depends(require_user)):
+    """Per-satellite time series of decoded SSR corrections (mm → m by the RTCM field definitions)."""
+    docs = await db.gnss_ssr.find({"user_id": user["user_id"]}, NO_ID).sort("received_at", 1).to_list(min(limit, 10000))
+    series = {}
+    for d in docs:
+        for row in d["satellites"]:
+            point = series.setdefault(row["satellite"], {}).setdefault(d["received_at"], {"date": d["received_at"]})
+            if "radial" in row:
+                r, a, c = row.get("radial", 0.0), row.get("along", 0.0), row.get("cross", 0.0)
+                point.update(radial_m=r / 1000, along_m=a / 1000, cross_m=c / 1000, orbit_3d_m=(r * r + a * a + c * c) ** 0.5 / 1000)
+            if "c0" in row:
+                point["clock_c0_m"] = row["c0"] / 1000
+    out = []
+    for sat, points in sorted(series.items()):
+        rows = list(points.values())
+        orbit = [p["orbit_3d_m"] for p in rows if "orbit_3d_m" in p]
+        clock = [p["clock_c0_m"] for p in rows if "clock_c0_m" in p]
+        out.append({"satellite": sat, "points": rows, "n": len(rows),
+                    "orbit_3d_mean_m": sum(orbit) / len(orbit) if orbit else None, "clock_c0_mean_abs_m": sum(abs(v) for v in clock) / len(clock) if clock else None})
+    return {"records": len(docs), "satellites": out, "first": docs[0]["received_at"] if docs else None, "last": docs[-1]["received_at"] if docs else None,
+            "mountpoints": sorted({d.get("mountpoint") or "" for d in docs}),
+            "units": "metres (RTCM SSR deltas are transmitted in mm; divided by 1000)"}
+
+
+@api.get("/demo/status")
+async def demo_status(user: dict = Depends(require_user)):
+    uid = user["user_id"]
+    datasets = await db.datasets.find({"user_id": uid}, {"_id": 0, "meta.orbit_type": 1}).to_list(200)
+    models = await db.models.find({"user_id": uid}, {"_id": 0, "model_type": 1, "test_block_id": 1, "parameter": 1, "dataset_id": 1}).to_list(500)
+    groups = {}
+    for m in models:
+        if m.get("test_block_id"):
+            groups.setdefault((m["dataset_id"], m["parameter"], m["test_block_id"]), set()).add(m.get("model_type", "random_forest"))
+    session = ntrip_manager.get(uid)
+    return {"geo": sum(d["meta"]["orbit_type"] == "GEO" for d in datasets), "meo": sum(d["meta"]["orbit_type"] == "MEO" for d in datasets),
+            "models": {t: sum(m.get("model_type", "random_forest") == t for m in models) for t in ("random_forest", "lstm", "patchtst")},
+            "fair_comparison_ready": any(len(v) >= 3 for v in groups.values()),
+            "predictions": await db.predictions.count_documents({"user_id": uid}),
+            "sources_with_mountpoint": await db.gnss_sources.count_documents({"user_id": uid, "mountpoint": {"$ne": ""}}),
+            "gnss_status": session.status if session else "not_running", "gnss_frames_valid": session.parser.valid if session else 0,
+            "gnss_sessions": await db.gnss_sessions.count_documents({"user_id": uid}), "ssr_records": await db.gnss_ssr.count_documents({"user_id": uid})}
+
+
 @api.get("/gnss/sessions")
 async def gnss_sessions(user: dict = Depends(require_user)):
     return await db.gnss_sessions.find({"user_id": user["user_id"]}, {"_id": 0, "messages": 0}).sort("started_at", -1).to_list(20)

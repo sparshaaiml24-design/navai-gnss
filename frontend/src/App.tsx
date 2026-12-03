@@ -19,6 +19,7 @@ import Compare from "@/pages/Compare";
 import Ntrip from "@/pages/Ntrip";
 import GnssMonitor from "@/pages/GnssMonitor";
 import Learn from "@/pages/Learn";
+import Demo from "@/pages/Demo";
 
 const Show = ClerkShow as any;
 
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="/ntrip" element={<Ntrip />} />
               <Route path="/gnss" element={<GnssMonitor />} />
               <Route path="/learn" element={<Learn />} />
+              <Route path="/demo" element={<Demo />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

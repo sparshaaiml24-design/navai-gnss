@@ -93,6 +93,21 @@ def main():
     check("PatchTST rejects lags < 8 with explanation", short.status_code == 422 and "PatchTST" in short.json()["detail"])
     pdf = requests.get(BASE + "/reports/consolidated.pdf", headers=h)
     check("Consolidated PDF", pdf.status_code == 200 and pdf.content[:4] == b"%PDF")
+    blocks = {mt: requests.post(BASE + "/models/train", headers=h, json={"dataset_id": geo, "parameter": "x", "model": mt, "lags": lg}, timeout=180).json().get("test_block_id")
+              for mt, lg in (("random_forest", 6), ("lstm", 12), ("patchtst", 16))}
+    check("Fair comparison: identical test block for all models/lags", len(set(blocks.values())) == 1 and None not in blocks.values(), str(set(blocks.values())))
+    demo = requests.get(BASE + "/demo/status", headers=h).json()
+    check("Demo status reflects real state", demo["fair_comparison_ready"] and demo["geo"] >= 1 and demo["meo"] >= 1)
+    import jwt as _jwt
+    from pymongo import MongoClient
+    uid = _jwt.decode(h["Authorization"][7:], options={"verify_signature": False})["sub"]
+    coll = MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]["gnss_ssr"]
+    coll.insert_one({"user_id": uid, "received_at": "2026-01-01T00:00:00+00:00", "identity": "1060", "kind": "combined", "system": "GPS", "mountpoint": "TEST_FIXTURE",
+                     "satellites": [{"satellite": "G05", "radial": 300.0, "along": 400.0, "cross": 0.0, "c0": -1200.0}], "units": {}})
+    series = requests.get(BASE + "/gnss/ssr/series", headers=h).json()
+    g05 = next((s for s in series["satellites"] if s["satellite"] == "G05"), None)
+    check("SSR series mm→m and 3D magnitude", g05 and abs(g05["points"][0]["orbit_3d_m"] - 0.5) < 1e-9 and abs(g05["points"][0]["clock_c0_m"] + 1.2) < 1e-9)
+    coll.delete_many({"user_id": uid, "mountpoint": "TEST_FIXTURE"})
     meo = ids.get("DATA_MEO_Train2.csv")
     cmp_ = requests.get(f"{BASE}/compare?geo={geo}&meo={meo}", headers=h)
     check("GEO vs MEO comparison", cmp_.status_code == 200 and "clock" in cmp_.json()["common_parameters"])

@@ -6,6 +6,7 @@ import { useApi } from "@/lib/api";
 import { ErrorNote, Kpi, PageHeader, Panel, Pill, btn } from "@/components/navai/ui";
 import { GnssStatusPill } from "@/components/navai/GnssStatus";
 import { dt, num } from "@/lib/format";
+import LiveVsHistory from "@/components/navai/LiveVsHistory";
 
 const ACTIVE = ["connecting", "connected", "receiving", "decoding", "ssr_available"];
 const bytes = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(2)} MB` : n > 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
@@ -132,6 +133,7 @@ export default function GnssMonitor() {
           </Panel>
         </div>
       )}
+      <LiveVsHistory />
       <p className="mt-6 text-xs text-slate-500">Continuous real-time ML prediction from these live epochs is <b className="text-amber-300">future scope</b>; models in the ML Centre are trained on historical CSV datasets only.</p>
     </div>
   );

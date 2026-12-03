@@ -21,7 +21,8 @@ export default function Predictions() {
   const [modelId, setModelId] = useState<string>("");
   const [model, setModel] = useState<any>(null);
   const [forecast, setForecast] = useState<any>(null);
-  const [busy, setBusy] = useState<"" | "train" | "forecast" | "load">("");
+  const [busy, setBusy] = useState<"" | "train" | "forecast" | "load" | "all">("");
+  const [allStep, setAllStep] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { if (selected && !selected.meta.parameters.includes(parameter)) setParameter(selected.meta.parameters[0]); }, [selected, parameter]);
@@ -53,6 +54,21 @@ export default function Predictions() {
       toast.success(`${m.model_name.split(" (")[0]} trained on ${m.split.train.observations} observations`);
       await loadModels(m.id);
     } catch (e: any) { setError(e.message); toast.error("Training failed"); setBusy(""); }
+  };
+
+  const trainAll = async () => {
+    setBusy("all"); setError(null);
+    const todo = caps.filter((c) => c.available);
+    let last = "";
+    try {
+      for (let k = 0; k < todo.length; k++) {
+        setAllStep(`Training ${k + 1}/${todo.length}: ${todo[k].name} (lags ${todo[k].default_lags})…`);
+        const m = await api.post("/models/train", { dataset_id: selected.id, parameter, model: todo[k].id, lags: todo[k].default_lags, time_features: true });
+        last = m.id;
+      }
+      toast.success(`${todo.length} models trained on the same test block — open Model Evaluation to compare`);
+    } catch (e: any) { setError(e.message); toast.error("Training stopped"); }
+    finally { setAllStep(""); setBusy(""); if (last) await loadModels(last); }
   };
 
   const runForecast = async () => {
@@ -112,7 +128,10 @@ export default function Predictions() {
             <button className={`${btn.primary} w-full`} onClick={train} disabled={!!busy} data-testid="train-model-btn">
               {busy === "train" ? <><Loader2 className="h-4 w-4 animate-spin" /> Training {cap?.name} on the backend…</> : <><Cpu className="h-4 w-4" /> 4 · Train model</>}
             </button>
-            <p className="text-xs leading-relaxed text-slate-500">Chronological 70/15/15 split. RF: hyper-parameters chosen on validation. LSTM/PatchTST: train-only scaling, early stopping on validation. Metrics always come from the untouched test block. Persistence baseline = previous observation. Deep models can take up to ~30 s.</p>
+            <button className={`${btn.secondary} w-full`} onClick={trainAll} disabled={!!busy || !caps.length} data-testid="train-all-models-btn">
+              {busy === "all" ? <><Loader2 className="h-4 w-4 animate-spin" /> {allStep}</> : "Train all models (fair comparison)"}
+            </button>
+            <p className="text-xs leading-relaxed text-slate-500">Split on observations: the last 15% is the test block and the previous 15% validation, identical for every model and lag count. RF: hyper-parameters chosen on validation. LSTM/PatchTST: train-only scaling, early stopping on validation. Metrics always come from the untouched test block. Persistence baseline = previous observation. Deep models can take up to ~30 s.</p>
             <ErrorNote message={error} testId="predict-error" />
           </div>
         </Panel>
